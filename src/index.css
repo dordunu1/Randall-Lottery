@@ -854,6 +854,12 @@ button:disabled,
     0 28px 70px rgba(0, 0, 0, 0.55);
 }
 
+.bridge-route {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+}
+
 .bridge-leg {
   position: relative;
   z-index: 1;
@@ -863,10 +869,23 @@ button:disabled,
   border: 1px solid rgba(198, 161, 91, 0.28);
   background: linear-gradient(180deg, rgba(255, 236, 180, 0.06), rgba(8, 6, 4, 0.55));
 }
+.bridge-leg.is-menu-open {
+  z-index: 40;
+}
+
+.bridge-flip-wrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  margin: -0.75rem 0;
+}
+.bridge-flip-wrap.is-dimmed {
+  z-index: 1;
+  pointer-events: none;
+}
 
 .bridge-flip {
-  position: relative;
-  z-index: 5;
   display: grid;
   place-items: center;
   width: 2.5rem;
@@ -890,10 +909,6 @@ button:disabled,
   position: relative;
   flex-shrink: 0;
   min-width: 7.75rem;
-  z-index: 1;
-}
-.bridge-chain-select.is-open {
-  z-index: 80;
 }
 .bridge-chain-trigger {
   display: flex;
@@ -916,7 +931,7 @@ button:disabled,
 .bridge-chain-menu {
   position: absolute;
   right: 0;
-  z-index: 90;
+  z-index: 50;
   min-width: 12.5rem;
   margin: 0;
   padding: 0.35rem;

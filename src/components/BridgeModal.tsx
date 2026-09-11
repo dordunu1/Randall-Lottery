@@ -19,6 +19,11 @@ export function BridgeModal({
   const bridge = useCctpBridge(open)
   const fromSelectId = useId()
   const toSelectId = useId()
+  const [openMenu, setOpenMenu] = useState<'from' | 'to' | null>(null)
+
+  useEffect(() => {
+    if (!open) setOpenMenu(null)
+  }, [open])
 
   return (
     <AnimatePresence>
@@ -67,9 +72,9 @@ export function BridgeModal({
               </p>
             )}
 
-            <div className="mt-5 space-y-0">
+            <div className="bridge-route mt-5">
               {/* FROM */}
-              <div className="bridge-leg">
+              <div className={`bridge-leg ${openMenu === 'from' ? 'is-menu-open' : ''}`}>
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor={fromSelectId}
@@ -100,6 +105,8 @@ export function BridgeModal({
                     value={bridge.fromId}
                     exclude={bridge.toId}
                     placement="down"
+                    open={openMenu === 'from'}
+                    onOpenChange={(next) => setOpenMenu(next ? 'from' : null)}
                     onChange={(id) => {
                       tableSound.unlock()
                       bridge.setFromChain(id)
@@ -109,7 +116,7 @@ export function BridgeModal({
               </div>
 
               {/* FLIP */}
-              <div className="relative z-[5] -my-3 flex justify-center">
+              <div className={`bridge-flip-wrap ${openMenu ? 'is-dimmed' : ''}`}>
                 <button
                   type="button"
                   aria-label="Flip bridge direction"
@@ -125,7 +132,7 @@ export function BridgeModal({
               </div>
 
               {/* TO */}
-              <div className="bridge-leg">
+              <div className={`bridge-leg ${openMenu === 'to' ? 'is-menu-open' : ''}`}>
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor={toSelectId}
@@ -147,6 +154,8 @@ export function BridgeModal({
                     value={bridge.toId}
                     exclude={bridge.fromId}
                     placement="up"
+                    open={openMenu === 'to'}
+                    onOpenChange={(next) => setOpenMenu(next ? 'to' : null)}
                     onChange={(id) => {
                       tableSound.unlock()
                       bridge.setToChain(id)
@@ -277,6 +286,8 @@ function ChainSelect({
   value,
   exclude,
   placement = 'down',
+  open,
+  onOpenChange,
   onChange,
 }: {
   id: string
@@ -284,9 +295,10 @@ function ChainSelect({
   value: CctpChainId
   exclude: CctpChainId
   placement?: 'up' | 'down'
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onChange: (id: CctpChainId) => void
 }) {
-  const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const selected = chains.find((c) => c.id === value)
   const options = chains.filter((c) => c.id !== exclude)
@@ -294,10 +306,10 @@ function ChainSelect({
   useEffect(() => {
     if (!open) return
     function onDoc(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+      if (!rootRef.current?.contains(e.target as Node)) onOpenChange(false)
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') onOpenChange(false)
     }
     document.addEventListener('mousedown', onDoc)
     document.addEventListener('keydown', onKey)
@@ -305,7 +317,7 @@ function ChainSelect({
       document.removeEventListener('mousedown', onDoc)
       document.removeEventListener('keydown', onKey)
     }
-  }, [open])
+  }, [open, onOpenChange])
 
   return (
     <div className={`bridge-chain-select ${open ? 'is-open' : ''}`} ref={rootRef}>
@@ -316,7 +328,7 @@ function ChainSelect({
         aria-expanded={open}
         aria-label="Select chain"
         className="bridge-chain-trigger"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => onOpenChange(!open)}
       >
         <span className="truncate font-mono text-[11px] text-gold">{selected?.short ?? '—'}</span>
         <ChevronDown
@@ -338,7 +350,7 @@ function ChainSelect({
                   className={`bridge-chain-option ${active ? 'is-active' : ''}`}
                   onClick={() => {
                     onChange(c.id)
-                    setOpen(false)
+                    onOpenChange(false)
                   }}
                 >
                   <span className="font-mono text-[12px] text-gold">{c.short}</span>
