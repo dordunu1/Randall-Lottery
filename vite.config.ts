@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig(({ mode }) => ({
-  base: './',
+  base: '/',
   plugins: [react(), tailwindcss()],
   define: {
     'process.env': JSON.stringify({ NODE_ENV: mode }),

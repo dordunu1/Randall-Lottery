@@ -37,8 +37,7 @@ export const WALLETCONNECT_PROJECT_ID =
   (import.meta.env.VITE_WALLETCONNECT_PROJECT_ID as string | undefined)?.trim() || ''
 
 export const APP_URL =
-  (import.meta.env.VITE_APP_URL as string | undefined)?.trim() ||
-  'https://dordunu1.github.io/slot-machine'
+  (import.meta.env.VITE_APP_URL as string | undefined)?.trim() || ''
 
 export function isWalletConnectConfigured() {
   return /^[a-f0-9]{32}$/i.test(WALLETCONNECT_PROJECT_ID)
