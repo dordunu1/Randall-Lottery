@@ -1,8 +1,11 @@
-import { Wallet } from 'lucide-react'
+import { LogOut, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useModal } from 'connectkit'
+import { tableSound } from '@/lib/audio'
 import { formatUsdc, shortenAddress } from '@/lib/utils'
+import { useLottery } from '@/context/LotteryContext'
 import { useWalletPortfolio } from '@/hooks/useWalletPortfolio'
+import { useWalletSession } from '@/wallet/WalletProviders'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,6 +18,8 @@ import {
 function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
   const [open, setOpen] = useState(false)
   const { setOpen: openConnectKit } = useModal()
+  const { disconnect } = useLottery()
+  const { disconnectAsync } = useWalletSession()
   const {
     address,
     isConnected,
@@ -38,6 +43,17 @@ function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
     refetchAll()
   }, [open, isConnected, refetchAll])
 
+  async function handleDisconnect() {
+    tableSound.unlock()
+    setOpen(false)
+    try {
+      await disconnectAsync()
+    } catch {
+      // still clear local session if the wallet RPC rejects
+    }
+    disconnect()
+  }
+
   if (!isConnected) {
     return (
       <Button
@@ -55,22 +71,33 @@ function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
 
   return (
     <>
-      <button
-        type="button"
-        aria-label="Wallet portfolio"
-        title={isHouse ? 'House treasury wallet' : 'Wallet & winnings'}
-        onClick={() => setOpen(true)}
-        className="relative grid size-10 place-items-center rounded-full border border-brass/30 bg-panel text-gold hover:border-gold/50"
-      >
-        <Wallet className="size-4" />
-        {pendingClaim > 0 && (
-          <span
-            className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-void ${
-              isHouse ? 'bg-brass' : 'bg-ruby'
-            }`}
-          />
-        )}
-      </button>
+      <div className="flex items-center gap-0.5 sm:gap-1">
+        <button
+          type="button"
+          aria-label="Wallet portfolio"
+          title={isHouse ? 'House treasury wallet' : 'Wallet & winnings'}
+          onClick={() => setOpen(true)}
+          className="relative grid size-10 place-items-center rounded-full border border-brass/30 bg-panel text-gold hover:border-gold/50"
+        >
+          <Wallet className="size-4" />
+          {pendingClaim > 0 && (
+            <span
+              className={`absolute -top-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-void ${
+                isHouse ? 'bg-brass' : 'bg-ruby'
+              }`}
+            />
+          )}
+        </button>
+        <button
+          type="button"
+          aria-label="Disconnect wallet"
+          title="Disconnect"
+          onClick={() => void handleDisconnect()}
+          className="grid size-9 place-items-center rounded-full border border-brass/20 text-mute hover:border-ruby/40 hover:text-ruby sm:size-10"
+        >
+          <LogOut className="size-3.5 sm:size-4" />
+        </button>
+      </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-sm">
@@ -144,6 +171,15 @@ function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
                     : `Claim ${formatUsdc(pendingClaim, 2)} USDC`}
               </Button>
             )}
+
+            <Button
+              variant="outline"
+              className="w-full gap-2"
+              onClick={() => void handleDisconnect()}
+            >
+              <LogOut className="size-4" />
+              Disconnect
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
