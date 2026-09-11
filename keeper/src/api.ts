@@ -134,6 +134,7 @@ function writeCors(res: http.ServerResponse, corsOrigin: string) {
 
 function writeJson(res: http.ServerResponse, corsOrigin: string, body: unknown, status = 200) {
   writeCors(res, corsOrigin)
+  res.setHeader('Cache-Control', 'no-store')
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
   res.end(`${JSON.stringify(body)}\n`)
 }

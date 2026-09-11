@@ -2,8 +2,14 @@ import { useEffect, useState } from 'react'
 import { useReadContract } from 'wagmi'
 import { formatUnits } from 'viem'
 import { CONTRACT_ADDRESS, isChainConfigured, poolAbi } from '@/lib/chain'
-import { KEEPER_API_URL, ROUND_SECONDS, USDC_DECIMALS } from '@/lib/config'
+import { ROUND_SECONDS, USDC_DECIMALS } from '@/lib/config'
 import type { Phase } from '@/lib/game'
+import {
+  getKeeperBoardSnapshot,
+  isKeeperConfigured,
+  subscribeKeeperBoard,
+  type KeeperBoardResponse,
+} from '@/hooks/keeperBoardPoll'
 
 export type PoolStatus = 'open' | 'drawing' | 'settled' | 'idle'
 
@@ -44,24 +50,7 @@ export type PoolState = {
   recentEntries: EntryRecord[]
 }
 
-type KeeperBoardResponse = {
-  roundId: number
-  endsAt: number
-  status: 'open' | 'drawing' | 'settled'
-  pot: number
-  ticketCount: number
-  playerCount: number
-  board: unknown[]
-  recentBalls?: RecentBall[]
-  recentEntries?: EntryRecord[]
-  updatedAt: string
-}
-
-const POLL_MS = 4000
-
-function isKeeperConfigured() {
-  return /^https?:\/\/.+/.test(KEEPER_API_URL)
-}
+const POLL_MS = 2000
 
 function keeperStatusToPhase(status: KeeperBoardResponse['status']): Phase | 'waiting' {
   switch (status) {
@@ -96,9 +85,19 @@ export function usePoolState(): PoolState {
   const chainConfigured = isChainConfigured()
   const pool = chainConfigured ? (CONTRACT_ADDRESS as `0x${string}`) : undefined
 
-  const [keeperData, setKeeperData] = useState<KeeperBoardResponse | null>(null)
-  const [keeperLoading, setKeeperLoading] = useState(keeperConfigured)
-  const [keeperError, setKeeperError] = useState<string | null>(null)
+  const [keeperSnap, setKeeperSnap] = useState(getKeeperBoardSnapshot)
+
+  useEffect(() => {
+    if (!keeperConfigured) {
+      setKeeperSnap({ data: null, error: null, loading: false })
+      return
+    }
+    return subscribeKeeperBoard(() => setKeeperSnap(getKeeperBoardSnapshot()))
+  }, [keeperConfigured])
+
+  const keeperData = keeperSnap.data
+  const keeperLoading = keeperSnap.loading
+  const keeperError = keeperSnap.error
 
   const { data: roundIdRaw, isLoading: roundIdLoading } = useReadContract({
     address: pool,
@@ -121,41 +120,6 @@ export function usePoolState(): PoolState {
     },
   })
 
-  useEffect(() => {
-    if (!keeperConfigured) {
-      setKeeperData(null)
-      setKeeperError(null)
-      setKeeperLoading(false)
-      return
-    }
-
-    let cancelled = false
-
-    async function load() {
-      try {
-        const base = KEEPER_API_URL.replace(/\/$/, '')
-        const res = await fetch(`${base}/api/board`)
-        if (!res.ok) throw new Error(`Keeper API ${res.status}`)
-        const json = (await res.json()) as KeeperBoardResponse
-        if (cancelled) return
-        setKeeperData(json)
-        setKeeperError(null)
-      } catch (err) {
-        if (cancelled) return
-        setKeeperError(err instanceof Error ? err.message : 'Keeper API unavailable')
-      } finally {
-        if (!cancelled) setKeeperLoading(false)
-      }
-    }
-
-    void load()
-    const timer = window.setInterval(() => void load(), POLL_MS)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [keeperConfigured])
-
   if (!isPoolLive()) {
     return {
       live: false,
@@ -175,7 +139,6 @@ export function usePoolState(): PoolState {
     }
   }
 
-  // Always read round meta from chain; keeper API supplies board list only when configured.
   const chainRound = roundRaw ?? null
   const chainEndsAt = chainRound?.[0]
   const chainStatus = chainRound?.[1]
@@ -185,21 +148,34 @@ export function usePoolState(): PoolState {
   const chainSoloPlayer = chainRound?.[9] as `0x${string}` | undefined
 
   if (keeperConfigured) {
-    const status = keeperData?.status ?? (chainStatus === 0 ? 'open' : chainStatus === 1 ? 'drawing' : 'settled')
-    const phase = keeperData ? keeperStatusToPhase(keeperData.status) : chainStatus != null ? chainStatusToPhase(Number(chainStatus)) : 'waiting'
+    const status =
+      keeperData?.status ?? (chainStatus === 0 ? 'open' : chainStatus === 1 ? 'drawing' : 'settled')
+    const phase = keeperData
+      ? keeperStatusToPhase(keeperData.status)
+      : chainStatus != null
+        ? chainStatusToPhase(Number(chainStatus))
+        : 'waiting'
     const potFromChain = chainPotRaw != null ? Number(formatUnits(chainPotRaw, USDC_DECIMALS)) : 0
     return {
       live: true,
       source: 'keeper',
-      loading: (keeperLoading && keeperData == null) || roundIdLoading,
+      loading: keeperLoading && keeperData == null,
       error: keeperError,
       roundId: keeperData?.roundId ?? (roundIdRaw != null ? Number(roundIdRaw) : null),
-      endsAtMs: keeperData ? keeperData.endsAt * 1000 : chainEndsAt != null ? Number(chainEndsAt) * 1000 : null,
+      endsAtMs: keeperData
+        ? keeperData.endsAt * 1000
+        : chainEndsAt != null
+          ? Number(chainEndsAt) * 1000
+          : null,
       status,
       pot: keeperData?.pot ?? potFromChain,
       ticketCount: keeperData?.ticketCount ?? (chainTicketCount != null ? Number(chainTicketCount) : 0),
-      playerCount: keeperData?.playerCount ?? (chainPlayerCount != null ? Number(chainPlayerCount) : 0),
-      soloPlayer: chainSoloPlayer && chainSoloPlayer !== '0x0000000000000000000000000000000000000000' ? chainSoloPlayer : null,
+      playerCount:
+        keeperData?.playerCount ?? (chainPlayerCount != null ? Number(chainPlayerCount) : 0),
+      soloPlayer:
+        chainSoloPlayer && chainSoloPlayer !== '0x0000000000000000000000000000000000000000'
+          ? chainSoloPlayer
+          : null,
       phase,
       recentBalls: keeperData?.recentBalls ?? [],
       recentEntries: keeperData?.recentEntries ?? [],
@@ -220,7 +196,10 @@ export function usePoolState(): PoolState {
     pot,
     ticketCount: chainTicketCount != null ? Number(chainTicketCount) : 0,
     playerCount: chainPlayerCount != null ? Number(chainPlayerCount) : 0,
-    soloPlayer: chainSoloPlayer && chainSoloPlayer !== '0x0000000000000000000000000000000000000000' ? chainSoloPlayer : null,
+    soloPlayer:
+      chainSoloPlayer && chainSoloPlayer !== '0x0000000000000000000000000000000000000000'
+        ? chainSoloPlayer
+        : null,
     phase: chainStatus != null ? chainStatusToPhase(Number(chainStatus)) : 'waiting',
     recentBalls: [],
     recentEntries: [],

@@ -11,8 +11,8 @@ import { Button } from '@/components/ui/button'
 
 function BuyBar({ onNeedWallet }: { onNeedWallet: () => void }) {
   const { selected, multiplier, setMultiplier, cost, clear, showToast } = useLottery()
-  const { isConnected, walletUsdc, refetchAll } = useWalletPortfolio()
-  const placeLocked = !useTableOpen()
+  const { isConnected, walletUsdc, refetchAll, paused } = useWalletPortfolio()
+  const placeLocked = !useTableOpen() || paused
   const pickLocked = !useTablePickable()
   const { enterRound, entering, canEnterOnChain, error: enterError } = useEnterRound(() => {
     clear()
@@ -27,7 +27,8 @@ function BuyBar({ onNeedWallet }: { onNeedWallet: () => void }) {
     selected.length > 0 &&
     selected.length <= MAX_PICKS &&
     cost <= walletUsdc &&
-    !entering
+    !entering &&
+    !paused
 
   useEffect(() => {
     if (enterError) showToast(enterError)
@@ -57,10 +58,13 @@ function BuyBar({ onNeedWallet }: { onNeedWallet: () => void }) {
     <div className="chip-tray stake-bar w-full rounded-[22px] p-4 sm:p-5">
       <p className="font-display text-[11px] tracking-[0.32em] text-gold uppercase">Stake</p>
       <p className="stake-copy mt-2 w-full text-xs leading-relaxed text-mute">
-        {TICKET_PRICE} USDC per ticket · up to five numbers
-        {selected.length === 0
-          ? ' · pick a number or a preset'
-          : ` · ${tickets} ticket${tickets === 1 ? '' : 's'}`}
+        {paused
+          ? 'House paused new entries — draw / settle / claim still run.'
+          : `${TICKET_PRICE} USDC per ticket · up to five numbers${
+              selected.length === 0
+                ? ' · pick a number or a preset'
+                : ` · ${tickets} ticket${tickets === 1 ? '' : 's'}`
+            }`}
       </p>
       <p className="stake-copy mt-2 w-full text-[10px] leading-relaxed text-mute/90">
         Multiplier stacks extra tickets on each seat. Same winning number splits the pot by ticket
@@ -102,11 +106,13 @@ function BuyBar({ onNeedWallet }: { onNeedWallet: () => void }) {
         >
           {entering
             ? 'Confirm…'
-            : placeLocked
-              ? 'Locked'
-              : missing
-                ? 'Enter table'
-                : tooPoor
+            : paused
+              ? 'Paused'
+              : placeLocked
+                ? 'Locked'
+                : missing
+                  ? 'Enter table'
+                  : tooPoor
                   ? 'Need USDC'
                   : canPlace
                     ? 'Place chips'

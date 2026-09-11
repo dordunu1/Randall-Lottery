@@ -10,7 +10,10 @@ export function useWalletPortfolio() {
 
   const isHouse = useMemo(() => {
     if (!address || !HOUSE_ADDRESS) return false
-    return /^0x[a-fA-F0-9]{40}$/i.test(HOUSE_ADDRESS) && address.toLowerCase() === HOUSE_ADDRESS.toLowerCase()
+    return (
+      /^0x[a-fA-F0-9]{40}$/i.test(HOUSE_ADDRESS) &&
+      address.toLowerCase() === HOUSE_ADDRESS.toLowerCase()
+    )
   }, [address])
 
   const { data: usdcBalanceRaw, refetch: refetchUsdc } = useReadContract({
@@ -44,8 +47,25 @@ export function useWalletPortfolio() {
     query: { enabled: Boolean(address && isConnected && pool) },
   })
 
+  const { data: pausedRaw, refetch: refetchPaused } = useReadContract({
+    address: pool,
+    abi: poolAbi,
+    functionName: 'paused',
+    query: {
+      enabled: Boolean(pool),
+      refetchInterval: 5000,
+    },
+  })
+
   const { writeContract, data: claimHash, isPending: claiming, reset } = useWriteContract()
   const { isLoading: confirming } = useWaitForTransactionReceipt({ hash: claimHash })
+
+  const {
+    writeContract: writePause,
+    data: pauseHash,
+    isPending: pauseWriting,
+  } = useWriteContract()
+  const { isLoading: pauseConfirming } = useWaitForTransactionReceipt({ hash: pauseHash })
 
   const walletUsdc = useMemo(
     () => (usdcBalanceRaw != null ? Number(formatUnits(usdcBalanceRaw, USDC_DECIMALS)) : 0),
@@ -71,6 +91,7 @@ export function useWalletPortfolio() {
   /** What the connected wallet should claim next (house fees take priority for house wallet). */
   const pendingClaim = isHouse ? houseFeePending || playerPending : playerPending
   const claimIsHouseFees = isHouse && houseFeePending > 0
+  const paused = Boolean(pausedRaw)
 
   const lifetimeDeposited = useMemo(
     () => (depositedRaw != null ? Number(formatUnits(depositedRaw, USDC_DECIMALS)) : 0),
@@ -82,7 +103,8 @@ export function useWalletPortfolio() {
     void refetchPending()
     void refetchDeposited()
     void refetchHouseStats()
-  }, [refetchDeposited, refetchHouseStats, refetchPending, refetchUsdc])
+    void refetchPaused()
+  }, [refetchDeposited, refetchHouseStats, refetchPaused, refetchPending, refetchUsdc])
 
   const claim = useCallback(() => {
     if (!pool) return
@@ -100,6 +122,28 @@ export function useWalletPortfolio() {
     )
   }, [claimIsHouseFees, pool, refetchAll, writeContract])
 
+  const setPaused = useCallback(
+    (next: boolean) => {
+      if (!pool || !isHouse) return
+      writePause(
+        {
+          address: pool,
+          abi: poolAbi,
+          functionName: 'setPaused',
+          args: [next],
+        },
+        {
+          onSuccess: () => {
+            setTimeout(() => {
+              void refetchPaused()
+            }, 1500)
+          },
+        },
+      )
+    },
+    [isHouse, pool, refetchPaused, writePause],
+  )
+
   return {
     address,
     isConnected,
@@ -113,6 +157,9 @@ export function useWalletPortfolio() {
     houseWithdrawn,
     claimIsHouseFees,
     lifetimeDeposited,
+    paused,
+    setPaused,
+    pausing: pauseWriting || pauseConfirming,
     claim,
     claiming: claiming || confirming,
     refetchAll,

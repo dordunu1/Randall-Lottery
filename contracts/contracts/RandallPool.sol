@@ -66,6 +66,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     IERC20 public immutable usdc;
     address public house;
     uint64 public roundDuration;
+    bool public paused;
     uint256 public currentRoundId;
     uint256 public totalPending;
     uint256 public totalVolume;
@@ -93,6 +94,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     event HouseFeesClaimed(address indexed house, uint256 amount, uint256 totalWithdrawn);
     event HouseUpdated(address indexed house);
     event RoundDurationUpdated(uint64 duration);
+    event PausedUpdated(bool paused);
     event RoundOpened(uint256 indexed roundId, uint64 endsAt, uint256 rollover);
     event SoloExited(uint256 indexed roundId, address indexed player, uint256 refund);
     event RoundClosedEmpty(uint256 indexed roundId, uint256 rollover);
@@ -120,6 +122,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     error HouseFeesOutstanding();
     error NoSurplus();
     error BadDuration();
+    error Paused();
 
     /// @dev Floor / ceiling for `setRoundDuration` and the constructor (1 min … 7 days).
     uint64 public constant MIN_ROUND_DURATION = 60;
@@ -153,8 +156,15 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
         _setRoundDuration(next);
     }
 
+    /// @notice House-only emergency stop. Blocks new `enter()`; draw/settle/claim still work.
+    function setPaused(bool next) external onlyHouse {
+        paused = next;
+        emit PausedUpdated(next);
+    }
+
     /// @notice Buy tickets with plain USDC. Requires prior `usdc.approve(this, cost)`.
     function enter(uint8[] calldata numbers, uint8 multiplier) external nonReentrant {
+        if (paused) revert Paused();
         uint256 roundId = currentRoundId;
         Round storage r = rounds[roundId];
         if (r.status != Status.Open || block.timestamp >= r.endsAt) revert NotOpen();

@@ -64,6 +64,20 @@ export const RANDALL_POOL_ABI = [
   },
   {
     type: 'function',
+    name: 'setPaused',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'next', type: 'bool' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'paused',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
     name: 'roundDuration',
     stateMutability: 'view',
     inputs: [],

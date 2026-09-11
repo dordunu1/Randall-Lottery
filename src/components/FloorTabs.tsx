@@ -81,12 +81,6 @@ function BoardPanel() {
   )
 }
 
-function FloorTabPanel({ tab }: { tab: FloorTab }) {
-  if (tab === 'slip') return <SlipHistory fill />
-  if (tab === 'balls') return <History fill />
-  return <BoardPanel />
-}
-
 export function FloorTabs({ className = '' }: { className?: string }) {
   const [tab, setTab] = useState<FloorTab>('board')
 
@@ -108,7 +102,15 @@ export function FloorTabs({ className = '' }: { className?: string }) {
       </div>
 
       <div className="floor-tabpanel" role="tabpanel">
-        <FloorTabPanel tab={tab} />
+        <div className={tab === 'board' ? 'h-full' : 'hidden'} aria-hidden={tab !== 'board'}>
+          <BoardPanel />
+        </div>
+        <div className={tab === 'slip' ? 'h-full' : 'hidden'} aria-hidden={tab !== 'slip'}>
+          <SlipHistory fill />
+        </div>
+        <div className={tab === 'balls' ? 'h-full' : 'hidden'} aria-hidden={tab !== 'balls'}>
+          <History fill />
+        </div>
       </div>
     </section>
   )

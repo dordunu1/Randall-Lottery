@@ -15,6 +15,7 @@ function describeTxError(error: unknown) {
     const msg = error.message
     if (/user rejected|denied|cancelled/i.test(msg)) return 'Transaction cancelled in wallet.'
     if (/insufficient funds/i.test(msg)) return 'Not enough POL for gas on Polygon Amoy.'
+    if (/Paused|0x9e87\w*/i.test(msg)) return 'Entries are paused by the house.'
     return msg.split('\n')[0] ?? msg
   }
   return 'Transaction failed.'

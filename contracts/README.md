@@ -107,11 +107,14 @@ ROUND_DURATION_SECONDS=300
 npm run deploy:amoy
 ```
 
-House can retune length anytime without redeploying (60s … 7 days); applies to the **next** opened round:
+## Admin controls
 
-```bash
-POOL_ADDRESS=0x… ROUND_DURATION_SECONDS=600 npm run set:duration
-```
+House wallet (`onlyHouse`) can:
+
+- `setRoundDuration(seconds)` — 60s … 7 days; applies to the **next** opened round
+- `setPaused(true|false)` — blocks new `enter()`; draw / settle / claim still work
+
+Frontend: open the wallet icon while connected as house → **Pause entries** / **Resume entries**.
 
 Then set on the frontend:
 

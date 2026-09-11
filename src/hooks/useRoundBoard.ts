@@ -2,75 +2,21 @@ import { useEffect, useState } from 'react'
 import { useAccount } from 'wagmi'
 import type { BoardRow } from '@/lib/board'
 import { usePoolState } from '@/hooks/usePoolState'
-import { KEEPER_API_URL } from '@/lib/config'
-
-type KeeperBoardPlayer = {
-  owner: string
-  label: string
-  tickets: number
-  stake: number
-  numbers: number[]
-}
-
-type KeeperBoardResponse = {
-  roundId: number
-  endsAt: number
-  status: 'open' | 'drawing' | 'settled'
-  pot: number
-  ticketCount: number
-  board: KeeperBoardPlayer[]
-  updatedAt: string
-}
-
-const POLL_MS = 4000
-
-function isKeeperConfigured() {
-  return /^https?:\/\/.+/.test(KEEPER_API_URL)
-}
+import {
+  getKeeperBoardSnapshot,
+  isKeeperConfigured,
+  subscribeKeeperBoard,
+} from '@/hooks/keeperBoardPoll'
 
 export function useRoundBoard() {
   const pool = usePoolState()
   const { address } = useAccount()
-  const [boardData, setBoardData] = useState<KeeperBoardPlayer[]>([])
-  const [loading, setLoading] = useState(isKeeperConfigured())
-  const [error, setError] = useState<string | null>(null)
+  const [snap, setSnap] = useState(getKeeperBoardSnapshot)
 
-  useEffect(() => {
-    if (!isKeeperConfigured()) {
-      setBoardData([])
-      setError(null)
-      setLoading(false)
-      return
-    }
-
-    let cancelled = false
-
-    async function loadBoard() {
-      try {
-        const base = KEEPER_API_URL.replace(/\/$/, '')
-        const res = await fetch(`${base}/api/board`)
-        if (!res.ok) throw new Error(`Keeper API ${res.status}`)
-        const json = (await res.json()) as KeeperBoardResponse
-        if (cancelled) return
-        setBoardData(json.board)
-        setError(null)
-      } catch (err) {
-        if (cancelled) return
-        setError(err instanceof Error ? err.message : 'Keeper API unavailable')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-
-    void loadBoard()
-    const timer = window.setInterval(() => void loadBoard(), POLL_MS)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [])
+  useEffect(() => subscribeKeeperBoard(() => setSnap(getKeeperBoardSnapshot())), [])
 
   const youLower = address?.toLowerCase()
+  const boardData = snap.data?.board ?? []
 
   const board: BoardRow[] = boardData
     .map((row) => ({
@@ -92,9 +38,10 @@ export function useRoundBoard() {
 
   return {
     configured: isKeeperConfigured(),
-    loading: (loading && board.length === 0) || pool.loading,
-    error: error ?? pool.error,
+    // Don't block board UI on chain round reads — show keeper data immediately.
+    loading: snap.loading && board.length === 0,
+    error: snap.error ?? pool.error,
     board,
-    roundId: pool.roundId,
+    roundId: pool.roundId ?? snap.data?.roundId ?? null,
   }
 }

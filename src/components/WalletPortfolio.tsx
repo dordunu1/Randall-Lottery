@@ -1,4 +1,4 @@
-import { LogOut, Wallet } from 'lucide-react'
+import { LogOut, Pause, Play, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useModal } from 'connectkit'
 import { tableSound } from '@/lib/audio'
@@ -33,6 +33,9 @@ function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
     houseWithdrawn,
     claimIsHouseFees,
     lifetimeDeposited,
+    paused,
+    setPaused,
+    pausing,
     claim,
     claiming,
     refetchAll,
@@ -113,6 +116,13 @@ function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
           <div className="mt-2 space-y-4">
             <Row label="Address" value={address ? shortenAddress(address) : '—'} mono />
             {isHouse && <Row label="Role" value="House / deployer" highlight />}
+            {poolConfigured && (
+              <Row
+                label="Entries"
+                value={paused ? 'Paused' : 'Open'}
+                highlight={paused}
+              />
+            )}
 
             <Row label="Wallet USDC" value={`${formatUsdc(walletUsdc, 2)} USDC`} />
 
@@ -169,6 +179,32 @@ function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
                   : claimIsHouseFees
                     ? `Claim house fees · ${formatUsdc(houseFeePending, 2)} USDC`
                     : `Claim ${formatUsdc(pendingClaim, 2)} USDC`}
+              </Button>
+            )}
+
+            {isHouse && poolConfigured && (
+              <Button
+                variant={paused ? 'gold' : 'danger'}
+                className="w-full gap-2"
+                disabled={pausing}
+                onClick={() => {
+                  tableSound.unlock()
+                  setPaused(!paused)
+                }}
+              >
+                {pausing ? (
+                  'Updating…'
+                ) : paused ? (
+                  <>
+                    <Play className="size-4" />
+                    Resume entries
+                  </>
+                ) : (
+                  <>
+                    <Pause className="size-4" />
+                    Pause entries
+                  </>
+                )}
               </Button>
             )}
 

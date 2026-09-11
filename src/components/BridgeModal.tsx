@@ -109,7 +109,7 @@ export function BridgeModal({
               </div>
 
               {/* FLIP */}
-              <div className="relative z-10 -my-3 flex justify-center">
+              <div className="relative z-[5] -my-3 flex justify-center">
                 <button
                   type="button"
                   aria-label="Flip bridge direction"
@@ -308,7 +308,7 @@ function ChainSelect({
   }, [open])
 
   return (
-    <div className="bridge-chain-select" ref={rootRef}>
+    <div className={`bridge-chain-select ${open ? 'is-open' : ''}`} ref={rootRef}>
       <button
         type="button"
         id={id}
