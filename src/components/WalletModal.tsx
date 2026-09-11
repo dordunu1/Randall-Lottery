@@ -1,0 +1,65 @@
+import { tableSound } from '@/lib/audio'
+import { useModal } from 'connectkit'
+import { isWalletConnectConfigured } from '@/lib/config'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+
+function WalletModal({
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const { setOpen } = useModal()
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Enter the table</DialogTitle>
+          <DialogDescription>
+            Connect on Polygon Amoy with MetaMask, Rabby, or WalletConnect. Stakes are plain Circle
+            test USDC.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="mt-4 space-y-2">
+          {!isWalletConnectConfigured() && (
+            <p className="rounded-lg border border-brass/20 bg-panel px-3 py-2 text-xs text-mute">
+              Injected wallets work now. For mobile / QR wallets, add{' '}
+              <code className="text-ink">VITE_WALLETCONNECT_PROJECT_ID</code> from{' '}
+              <a
+                href="https://cloud.reown.com"
+                target="_blank"
+                rel="noreferrer"
+                className="text-gold underline"
+              >
+                cloud.reown.com
+              </a>
+              .
+            </p>
+          )}
+          <Button
+            variant="gold"
+            className="w-full"
+            onClick={() => {
+              tableSound.unlock()
+              onOpenChange(false)
+              setOpen(true)
+            }}
+          >
+            Connect wallet
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export { WalletModal }

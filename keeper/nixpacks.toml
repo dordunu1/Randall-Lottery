@@ -1,0 +1,3 @@
+# Used when Railway Root Directory = this `keeper` folder.
+[variables]
+NIXPACKS_NODE_VERSION = "22"
