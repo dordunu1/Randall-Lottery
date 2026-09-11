@@ -112,9 +112,9 @@ npm run deploy:amoy
 House wallet (`onlyHouse`) can:
 
 - `setRoundDuration(seconds)` — 60s … 7 days; applies to the **next** opened round
-- `setPaused(true|false)` — blocks new `enter()`; draw / settle / claim still work
+- `setPaused(true|false)` — **full emergency freeze**: blocks enter, draw, settle, claim, soloExit, closeRound, fees, and admin setters. Only `setPaused` itself still works (so house can unpause). Views stay readable.
 
-Frontend: open the wallet icon while connected as house → **Pause entries** / **Resume entries**.
+Frontend: open the wallet icon while connected as house → **Pause contract** / **Resume contract**.
 
 Then set on the frontend:
 

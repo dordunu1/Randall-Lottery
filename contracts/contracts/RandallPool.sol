@@ -133,6 +133,11 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
         _;
     }
 
+    modifier whenNotPaused() {
+        if (paused) revert Paused();
+        _;
+    }
+
     /// @param usdc_ Circle test USDC on Amoy.
     /// @param house_ Treasury for the 15% cut (also the admin for duration / house transfers).
     /// @param roundDuration_ Seconds per open round. Defaults to 300 (5 min) when zero.
@@ -145,26 +150,25 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
         _openRound(0);
     }
 
-    function setHouse(address next) external onlyHouse {
+    function setHouse(address next) external onlyHouse whenNotPaused {
         if (houseFeePending > 0) revert HouseFeesOutstanding();
         _setHouse(next);
         emit HouseUpdated(next);
     }
 
     /// @notice House-only. Applies to newly opened rounds; the current open round keeps its `endsAt`.
-    function setRoundDuration(uint64 next) external onlyHouse {
+    function setRoundDuration(uint64 next) external onlyHouse whenNotPaused {
         _setRoundDuration(next);
     }
 
-    /// @notice House-only emergency stop. Blocks new `enter()`; draw/settle/claim still work.
+    /// @notice House-only emergency freeze. Blocks every mutating call except this one (so you can unpause).
     function setPaused(bool next) external onlyHouse {
         paused = next;
         emit PausedUpdated(next);
     }
 
     /// @notice Buy tickets with plain USDC. Requires prior `usdc.approve(this, cost)`.
-    function enter(uint8[] calldata numbers, uint8 multiplier) external nonReentrant {
-        if (paused) revert Paused();
+    function enter(uint8[] calldata numbers, uint8 multiplier) external nonReentrant whenNotPaused {
         uint256 roundId = currentRoundId;
         Round storage r = rounds[roundId];
         if (r.status != Status.Open || block.timestamp >= r.endsAt) revert NotOpen();
@@ -212,7 +216,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
         emit VolumeRecorded(roundId, msg.sender, cost, totalVolume);
     }
 
-    function soloExit() external nonReentrant {
+    function soloExit() external nonReentrant whenNotPaused {
         uint256 roundId = currentRoundId;
         Round storage r = rounds[roundId];
         if (r.status != Status.Open) revert WrongStatus();
@@ -220,7 +224,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
         _cancelSoloRound(roundId, msg.sender);
     }
 
-    function closeRound() external nonReentrant {
+    function closeRound() external nonReentrant whenNotPaused {
         Round storage r = rounds[currentRoundId];
         if (r.status != Status.Open) revert WrongStatus();
         if (block.timestamp < r.endsAt) revert RoundLive();
@@ -242,7 +246,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
         revert NeedsDraw();
     }
 
-    function draw() external nonReentrant {
+    function draw() external nonReentrant whenNotPaused {
         Round storage r = rounds[currentRoundId];
         if (r.status != Status.Open) revert WrongStatus();
         if (block.timestamp < r.endsAt) revert RoundLive();
@@ -264,7 +268,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
         uint8 winningNumber,
         bytes calldata abiEncodedClearValue,
         bytes calldata decryptionProof
-    ) external nonReentrant {
+    ) external nonReentrant whenNotPaused {
         Round storage r = rounds[currentRoundId];
         if (r.status != Status.Drawing) revert WrongStatus();
         if (!r.handlePublished || !FHE.isInitialized(r.encryptedWinning)) revert WrongStatus();
@@ -318,7 +322,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     }
 
     /// @notice Players (and house-as-player) withdraw personal `pending` winnings.
-    function claim() external nonReentrant {
+    function claim() external nonReentrant whenNotPaused {
         uint256 amount = pending[msg.sender];
         if (amount == 0) revert NothingToClaim();
         pending[msg.sender] = 0;
@@ -329,7 +333,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     }
 
     /// @notice House withdraws accrued fee cut only (not player winnings on the house wallet).
-    function claimHouseFees() external nonReentrant onlyHouse {
+    function claimHouseFees() external nonReentrant onlyHouse whenNotPaused {
         uint256 amount = houseFeePending;
         if (amount == 0) revert NothingToClaim();
         houseFeePending = 0;
@@ -341,7 +345,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     }
 
     /// @notice Pull accidental surplus USDC (transfers into the pool that are not pot/pending).
-    function skimSurplus() external nonReentrant onlyHouse {
+    function skimSurplus() external nonReentrant onlyHouse whenNotPaused {
         uint256 need = totalPending + unallocated();
         uint256 bal = usdc.balanceOf(address(this));
         if (bal <= need) revert NoSurplus();

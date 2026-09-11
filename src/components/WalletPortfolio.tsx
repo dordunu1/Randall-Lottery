@@ -118,8 +118,8 @@ function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
             {isHouse && <Row label="Role" value="House / deployer" highlight />}
             {poolConfigured && (
               <Row
-                label="Entries"
-                value={paused ? 'Paused' : 'Open'}
+                label="Contract"
+                value={paused ? 'Frozen' : 'Live'}
                 highlight={paused}
               />
             )}
@@ -197,12 +197,12 @@ function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
                 ) : paused ? (
                   <>
                     <Play className="size-4" />
-                    Resume entries
+                    Resume contract
                   </>
                 ) : (
                   <>
                     <Pause className="size-4" />
-                    Pause entries
+                    Pause contract
                   </>
                 )}
               </Button>

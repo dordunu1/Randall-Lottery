@@ -59,7 +59,7 @@ function BuyBar({ onNeedWallet }: { onNeedWallet: () => void }) {
       <p className="font-display text-[11px] tracking-[0.32em] text-gold uppercase">Stake</p>
       <p className="stake-copy mt-2 w-full text-xs leading-relaxed text-mute">
         {paused
-          ? 'House paused new entries — draw / settle / claim still run.'
+          ? 'Emergency pause — contract frozen. No enter, draw, settle, or claim until house resumes.'
           : `${TICKET_PRICE} USDC per ticket · up to five numbers${
               selected.length === 0
                 ? ' · pick a number or a preset'
