@@ -92,6 +92,7 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     event Claimed(address indexed account, uint256 amount);
     event HouseFeesClaimed(address indexed house, uint256 amount, uint256 totalWithdrawn);
     event HouseUpdated(address indexed house);
+    event RoundDurationUpdated(uint64 duration);
     event RoundOpened(uint256 indexed roundId, uint64 endsAt, uint256 rollover);
     event SoloExited(uint256 indexed roundId, address indexed player, uint256 refund);
     event RoundClosedEmpty(uint256 indexed roundId, uint256 rollover);
@@ -118,6 +119,11 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     error NothingToRefund();
     error HouseFeesOutstanding();
     error NoSurplus();
+    error BadDuration();
+
+    /// @dev Floor / ceiling for `setRoundDuration` and the constructor (1 min … 7 days).
+    uint64 public constant MIN_ROUND_DURATION = 60;
+    uint64 public constant MAX_ROUND_DURATION = 7 days;
 
     modifier onlyHouse() {
         if (msg.sender != house) revert NotHouse();
@@ -125,13 +131,14 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     }
 
     /// @param usdc_ Circle test USDC on Amoy.
-    /// @param house_ Treasury for the 15% cut.
-    /// @param roundDuration_ Seconds per open round. Defaults to 120 when zero.
+    /// @param house_ Treasury for the 15% cut (also the admin for duration / house transfers).
+    /// @param roundDuration_ Seconds per open round. Defaults to 300 (5 min) when zero.
     constructor(address usdc_, address house_, uint64 roundDuration_) {
         if (usdc_ == address(0)) revert ZeroAddress();
         _setHouse(house_);
         usdc = IERC20(usdc_);
-        roundDuration = roundDuration_ == 0 ? 120 : roundDuration_;
+        uint64 duration = roundDuration_ == 0 ? 300 : roundDuration_;
+        _setRoundDuration(duration);
         _openRound(0);
     }
 
@@ -139,6 +146,11 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
         if (houseFeePending > 0) revert HouseFeesOutstanding();
         _setHouse(next);
         emit HouseUpdated(next);
+    }
+
+    /// @notice House-only. Applies to newly opened rounds; the current open round keeps its `endsAt`.
+    function setRoundDuration(uint64 next) external onlyHouse {
+        _setRoundDuration(next);
     }
 
     /// @notice Buy tickets with plain USDC. Requires prior `usdc.approve(this, cost)`.
@@ -462,6 +474,12 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     function _setHouse(address next) internal {
         if (next == address(0) || next == address(this)) revert InvalidHouse();
         house = next;
+    }
+
+    function _setRoundDuration(uint64 next) internal {
+        if (next < MIN_ROUND_DURATION || next > MAX_ROUND_DURATION) revert BadDuration();
+        roundDuration = next;
+        emit RoundDurationUpdated(next);
     }
 
     function _cancelSoloRound(uint256 roundId, address player) internal {

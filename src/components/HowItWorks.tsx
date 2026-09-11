@@ -18,7 +18,7 @@ const STEPS = [
   {
     k: '02',
     t: 'Clock runs the room',
-    d: 'When the timer hits zero, deposits lock. The pot is whatever was bought plus any rollover from an empty hit.',
+    d: 'Rounds run about five minutes by default (house can change the on-chain duration). When the timer hits zero, deposits lock. The pot is whatever was bought plus any rollover from an empty hit.',
   },
   {
     k: '03',

@@ -57,6 +57,20 @@ export const RANDALL_POOL_ABI = [
   },
   {
     type: 'function',
+    name: 'setRoundDuration',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'next', type: 'uint64' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'roundDuration',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint64' }],
+  },
+  {
+    type: 'function',
     name: 'skimSurplus',
     stateMutability: 'nonpayable',
     inputs: [],

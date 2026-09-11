@@ -99,12 +99,18 @@ Docs followed:
 Use a Zama fhEVM Hardhat workspace (`@fhevm/hardhat-plugin`, `@fhevm/solidity`).
 
 ```bash
-# example constructor
+# example constructor (ROUND_DURATION_SECONDS defaults to 300 = 5 min)
 USDC=0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582
 HOUSE=<your-treasury>
-DURATION=90
+ROUND_DURATION_SECONDS=300
 
-npx hardhat deploy --network polygonAmoy
+npm run deploy:amoy
+```
+
+House can retune length anytime without redeploying (60s … 7 days); applies to the **next** opened round:
+
+```bash
+POOL_ADDRESS=0x… ROUND_DURATION_SECONDS=600 npm run set:duration
 ```
 
 Then set on the frontend:

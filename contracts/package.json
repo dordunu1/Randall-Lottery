@@ -5,6 +5,7 @@
   "scripts": {
     "compile": "hardhat compile",
     "deploy:amoy": "hardhat run scripts/deploy-amoy.ts --network polygonAmoy",
+    "set:duration": "hardhat run scripts/set-round-duration.ts --network polygonAmoy",
     "gen:bots": "hardhat run scripts/generate-test-wallets.ts",
     "fund:bots": "hardhat run scripts/fund-test-wallets.ts --network polygonAmoy",
     "bots:enter": "hardhat run scripts/bots-enter.ts --network polygonAmoy"

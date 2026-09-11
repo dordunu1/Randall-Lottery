@@ -14,7 +14,7 @@ npm run dev
 - Pick **up to five** numbers (1–30), or Lucky 1 / 3 / 5, Hot 5, Cold 5.
 - Each seat is **1 USDC**. Multiplier 1×–5× stacks extra tickets on those seats.
 - Ambient table sound while entries are open. A different reel loop while the wheel spins. Unmute in the header and tap once if the browser blocked audio.
-- When the clock hits zero, the wheel draws. Matching seats split **85%** of the pot (15% house). Empty hit → full rollover, no house cut.
+- When the clock hits zero (~**5 minutes** per round; house can change duration on-chain), the wheel draws. Matching seats split **85%** of the pot (15% house). Empty hit → full rollover, no house cut.
 - Winnings sit as **claimable** until you tap Claim.
 
 ## Wallet (Family ConnectKit)

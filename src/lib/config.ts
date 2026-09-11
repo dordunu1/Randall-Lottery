@@ -3,7 +3,7 @@ export const NUMBERS = Array.from({ length: NUMBER_COUNT }, (_, i) => i + 1)
 export const MAX_PICKS = 5
 export const TICKET_PRICE = 1
 export const HOUSE_BPS = 1500
-export const ROUND_SECONDS = 120
+export const ROUND_SECONDS = 300
 export const MAX_ENTRIES_PER_ROUND = 100
 export const LOCK_MS = 1200
 export const DRAW_SPIN_MS = 5600

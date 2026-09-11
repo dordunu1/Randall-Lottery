@@ -18,7 +18,7 @@ async function main() {
   const houseRaw = process.env.HOUSE_ADDRESS?.trim()
   const house =
     houseRaw && /^0x[a-fA-F0-9]{40}$/.test(houseRaw) ? houseRaw : deployer.address
-  const roundDuration = Number(process.env.ROUND_DURATION_SECONDS ?? '120')
+  const roundDuration = Number(process.env.ROUND_DURATION_SECONDS ?? '300')
 
   if (!/^0x[a-fA-F0-9]{40}$/.test(usdc)) throw new Error('USDC_ADDRESS must be a valid address')
   if (!/^0x[a-fA-F0-9]{40}$/.test(house)) throw new Error('HOUSE_ADDRESS must be a valid address')
@@ -34,7 +34,7 @@ async function main() {
   console.log(`USDC: ${usdc}`)
   console.log(`House: ${house}`)
   console.log(`Ticket price: 1 USDC`)
-  console.log(`Round duration: ${roundDuration}s`)
+  console.log(`Round duration: ${roundDuration}s (${Math.round(roundDuration / 60)} min)`)
 
   const factory = await ethers.getContractFactory('RandallPool', deployer)
   const pool = await factory.deploy(usdc, house, roundDuration)
