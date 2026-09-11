@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts'
 
 const here = dirname(fileURLToPath(import.meta.url))
-loadDotenv({ path: resolve(here, '../.env'), override: true })
+// Never override process.env — Railway / container secrets win over an empty mounted .env.
+loadDotenv({ path: resolve(here, '../.env'), override: false })
 
 export type KeeperConfig = {
   rpcUrl: string
@@ -15,16 +16,35 @@ export type KeeperConfig = {
   corsOrigin: string
 }
 
+function normalizeHexKey(raw: string | undefined): `0x${string}` | undefined {
+  if (!raw) return undefined
+  let value = raw.trim()
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim()
+  }
+  if (/^[a-fA-F0-9]{64}$/.test(value)) value = `0x${value}`
+  if (!/^0x[a-fA-F0-9]{64}$/.test(value)) return undefined
+  return value as `0x${string}`
+}
+
 export function loadKeeperConfig(): KeeperConfig {
   const rpcUrl = process.env.RPC_URL?.trim() || 'https://polygon-amoy-bor-rpc.publicnode.com'
   const poolAddress = process.env.POOL_ADDRESS?.trim() as `0x${string}` | undefined
-  const keeperPrivateKey = process.env.KEEPER_PRIVATE_KEY?.trim() as `0x${string}` | undefined
+  // Prefer KEEPER_PRIVATE_KEY; accept PRIVATE_KEY as alias (common when copying contracts/.env).
+  const keeperPrivateKey = normalizeHexKey(
+    process.env.KEEPER_PRIVATE_KEY || process.env.PRIVATE_KEY,
+  )
 
   if (!poolAddress || !/^0x[a-fA-F0-9]{40}$/.test(poolAddress)) {
     throw new Error('POOL_ADDRESS must be set to the deployed RandallPool address')
   }
-  if (!keeperPrivateKey || !/^0x[a-fA-F0-9]{64}$/.test(keeperPrivateKey)) {
-    throw new Error('KEEPER_PRIVATE_KEY must be a 32-byte hex private key (0x…)')
+  if (!keeperPrivateKey) {
+    throw new Error(
+      'Set KEEPER_PRIVATE_KEY (or PRIVATE_KEY) to a 32-byte hex key, e.g. 0x + 64 hex chars',
+    )
   }
 
   const pollIntervalMs = Number(process.env.POLL_INTERVAL_MS ?? '5000')
