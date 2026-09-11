@@ -51,7 +51,7 @@ Every successful `enter` records the USDC that actually moved in. Rollover is **
 
 ## Multiplier (proportional payout)
 
-`enter(numbers, multiplier)` charges `numbers.length × multiplier × 5 USDC` and pushes the player’s address onto each chosen seat **once per multiplier unit**. Example: one number at 5× adds five entries on that seat.
+`enter(numbers, multiplier)` charges `numbers.length × multiplier × 1 USDC` and pushes the player’s address onto each chosen seat **once per multiplier unit**. Example: one number at 5× adds five entries on that seat.
 
 On `settle`, `share = prize / winnerCount` where `winnerCount` is the length of the seat list for the winning number — not “one wallet, one share”. Two players on #12 at 1× and 5× split **1 : 5** of the prize after house. The contract credits `share` per list entry in `distribute`, so the 5× player accumulates five shares.
 

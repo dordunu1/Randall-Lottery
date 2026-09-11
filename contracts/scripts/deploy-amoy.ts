@@ -33,7 +33,7 @@ async function main() {
   console.log(`Deploying RandallPool from ${deployer.address}`)
   console.log(`USDC: ${usdc}`)
   console.log(`House: ${house}`)
-  console.log(`Ticket price: 0.05 USDC`)
+  console.log(`Ticket price: 1 USDC`)
   console.log(`Round duration: ${roundDuration}s`)
 
   const factory = await ethers.getContractFactory('RandallPool', deployer)
@@ -47,7 +47,7 @@ async function main() {
     chainId: 80002,
     network: 'polygonAmoy',
     currency: 'USDC',
-    ticketPrice: '0.05',
+    ticketPrice: '1',
     deployer: deployer.address,
     pool: poolAddress,
     usdc,

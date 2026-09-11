@@ -13,7 +13,7 @@ const STEPS = [
   {
     k: '01',
     t: 'Pick up to five numbers',
-    d: 'Each seat is 5 USDC. Multiplier (1×–5×) buys extra tickets on the same seats — not a flat fee bump. If number 12 hits, the prize splits across every ticket on 12. You at 5× and someone at 1× on 12 share 5:1.',
+    d: 'Each seat is 1 USDC. Multiplier (1×–5×) buys extra tickets on the same seats — not a flat fee bump. If number 12 hits, the prize splits across every ticket on 12. You at 5× and someone at 1× on 12 share 5:1.',
   },
   {
     k: '02',

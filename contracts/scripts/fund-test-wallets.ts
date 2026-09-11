@@ -86,7 +86,7 @@ async function main() {
   }
 
   console.log('')
-  console.log('Done. Bots have POL for gas and USDC for 0.05 USDC tickets.')
+  console.log('Done. Bots have POL for gas and USDC for 1 USDC tickets.')
 }
 
 main().catch((error) => {

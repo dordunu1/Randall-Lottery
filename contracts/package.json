@@ -1,7 +1,7 @@
 {
   "name": "randall-contracts",
   "private": true,
-  "description": "RandallPool — Polygon Amoy, Zama FHE draw, plain USDC pot (0.05 USDC / ticket)",
+  "description": "RandallPool — Polygon Amoy, Zama FHE draw, plain USDC pot (1 USDC / ticket)",
   "scripts": {
     "compile": "hardhat compile",
     "deploy:amoy": "hardhat run scripts/deploy-amoy.ts --network polygonAmoy",

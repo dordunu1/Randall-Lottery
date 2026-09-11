@@ -35,8 +35,8 @@ contract RandallPool is ZamaPolygonConfig, ReentrancyGuard {
     uint8 public constant MAX_MULTIPLIER = 5;
     uint16 public constant HOUSE_BPS = 1500;
 
-    /// @notice Price of one ticket in USDC base units (0.05 USDC with 6 decimals).
-    uint256 public constant TICKET_PRICE = 50_000;
+    /// @notice Price of one ticket in USDC base units (1 USDC with 6 decimals).
+    uint256 public constant TICKET_PRICE = 1_000_000;
 
     uint32 public constant MAX_ENTRIES_PER_ROUND = 100;
 

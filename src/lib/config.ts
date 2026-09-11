@@ -1,7 +1,7 @@
 export const NUMBER_COUNT = 30
 export const NUMBERS = Array.from({ length: NUMBER_COUNT }, (_, i) => i + 1)
 export const MAX_PICKS = 5
-export const TICKET_PRICE = 0.05
+export const TICKET_PRICE = 1
 export const HOUSE_BPS = 1500
 export const ROUND_SECONDS = 120
 export const MAX_ENTRIES_PER_ROUND = 100
@@ -27,8 +27,8 @@ export const POLYGON_AMOY = {
 
 export const AMOY_USDC = '0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582' as const
 export const USDC_DECIMALS = 6
-/** 0.05 USDC in base units (6 decimals) */
-export const TICKET_PRICE_UNITS = 50_000
+/** 1 USDC in base units (6 decimals) */
+export const TICKET_PRICE_UNITS = 1_000_000
 
 export const CONTRACT_ADDRESS = (import.meta.env.VITE_CONTRACT_ADDRESS as string | undefined) || ''
 export const HOUSE_ADDRESS = (import.meta.env.VITE_HOUSE_ADDRESS as string | undefined) || ''
