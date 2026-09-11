@@ -34,7 +34,7 @@ The keeper wallet does **not** need to be the house address — any funded Amoy 
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `POOL_ADDRESS` | yes | Deployed `RandallPool` on Amoy |
-| `KEEPER_PRIVATE_KEY` | yes | `0x` hex key with Amoy POL for gas. **Do not** also set `PRIVATE_KEY` (Nixpacks bakes env into the image and warns). |
+| `KEEPER_PRIVATE_KEY` | yes | `0x` + 64 hex chars, Amoy POL for gas. `PRIVATE_KEY` is accepted as an alias. Prefer one name only. |
 | `RPC_URL` | recommended | Stable RPC (Alchemy / PublicNode). Avoid flaky public endpoints. |
 | `CORS_ORIGIN` | recommended | Frontend origin, e.g. `https://your-app.netlify.app` (or `*` for test) |
 | `POLL_INTERVAL_MS` | no | Default `5000` |
