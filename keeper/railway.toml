@@ -3,7 +3,8 @@
 
 [build]
 builder = "NIXPACKS"
-buildCommand = "npm ci"
+# Do NOT set buildCommand to `npm ci` — Nixpacks already installs in the install
+# phase; a second `npm ci` fails with EBUSY on node_modules/.cache.
 
 [deploy]
 startCommand = "npm start"

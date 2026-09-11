@@ -1,3 +1,16 @@
 # Used when Railway Root Directory = this `keeper` folder.
 [variables]
 NIXPACKS_NODE_VERSION = "22"
+
+[phases.setup]
+nixPkgs = ["nodejs_22", "npm-9_x"]
+
+[phases.install]
+cmds = ["npm ci"]
+
+# No compile step — keeper runs TypeScript via tsx at runtime.
+[phases.build]
+cmds = []
+
+[start]
+cmd = "npm start"

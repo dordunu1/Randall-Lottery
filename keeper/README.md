@@ -28,15 +28,15 @@ The keeper wallet does **not** need to be the house address — any funded Amoy 
 
 1. New service → deploy from this GitHub repo.
 2. Set **Root Directory** to `keeper` (this folder).
-3. Railway reads `railway.toml` / `nixpacks.toml` here — build = `npm ci`, start = `npm start`.
+3. Railway reads `railway.toml` / `nixpacks.toml` here — install = `npm ci`, start = `npm start` (no second install in build).
 4. Add variables (Variables tab):
 
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `POOL_ADDRESS` | yes | Deployed `RandallPool` on Amoy |
-| `KEEPER_PRIVATE_KEY` | yes | `0x` hex key with Amoy POL for gas |
+| `KEEPER_PRIVATE_KEY` | yes | `0x` hex key with Amoy POL for gas. **Do not** also set `PRIVATE_KEY` (Nixpacks bakes env into the image and warns). |
 | `RPC_URL` | recommended | Stable RPC (Alchemy / PublicNode). Avoid flaky public endpoints. |
-| `CORS_ORIGIN` | recommended | Frontend origin, e.g. `https://your-app.vercel.app` (or `*` for test) |
+| `CORS_ORIGIN` | recommended | Frontend origin, e.g. `https://your-app.netlify.app` (or `*` for test) |
 | `POLL_INTERVAL_MS` | no | Default `5000` |
 | `PORT` | no | **Injected by Railway** — do not set `API_PORT` unless you override |
 
