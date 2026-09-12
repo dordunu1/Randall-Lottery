@@ -59,9 +59,8 @@ createAppKit({
   customRpcUrls,
   themeMode: 'dark',
   themeVariables: {
+    // Accent only — color-mix also tints the full-screen overlay, so keep it off.
     '--apkt-accent': '#e0b35a',
-    '--apkt-color-mix': '#e0b35a',
-    '--apkt-color-mix-strength': 42,
     '--apkt-border-radius-master': '2px',
     '--apkt-font-family': 'Outfit, ui-sans-serif, system-ui, sans-serif',
   },
