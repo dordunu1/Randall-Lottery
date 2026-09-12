@@ -17,9 +17,9 @@ npm run dev
 - When the clock hits zero (~**5 minutes** per round; house can change duration on-chain), the wheel draws. Matching seats split **85%** of the pot (15% house). Empty hit → full rollover, no house cut.
 - Winnings sit as **claimable** until you tap Claim.
 
-## Wallet (Family ConnectKit)
+## Wallet (Reown AppKit)
 
-ConnectKit is on by default (Polygon Amoy). For WalletConnect / mobile wallets, add a project id from [Reown Cloud](https://cloud.reown.com):
+Reown AppKit + wagmi on Polygon Amoy. For WalletConnect / mobile wallets, add a project id from [Reown Dashboard](https://dashboard.reown.com):
 
 ```
 VITE_WALLETCONNECT_PROJECT_ID=your-id
@@ -43,4 +43,4 @@ See [`contracts/README.md`](contracts/README.md). Short version:
 
 ## Stack
 
-Vite · React · TypeScript · Tailwind v4 · ConnectKit · wagmi · viem · `@zama-fhe/sdk` · Zama FHEVM (Solidity)
+Vite · React · TypeScript · Tailwind v4 · Reown AppKit · wagmi · viem · `@zama-fhe/sdk` · Zama FHEVM (Solidity)

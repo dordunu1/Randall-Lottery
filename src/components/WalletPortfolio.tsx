@@ -1,11 +1,10 @@
 import { LogOut, Pause, Play, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useModal } from 'connectkit'
 import { tableSound } from '@/lib/audio'
 import { formatUsdc, shortenAddress } from '@/lib/utils'
 import { useLottery } from '@/context/LotteryContext'
 import { useWalletPortfolio } from '@/hooks/useWalletPortfolio'
-import { useWalletSession } from '@/wallet/WalletProviders'
+import { useOpenWalletModal, useWalletSession } from '@/wallet/WalletProviders'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -17,7 +16,7 @@ import {
 
 function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
   const [open, setOpen] = useState(false)
-  const { setOpen: openConnectKit } = useModal()
+  const { openWallet } = useOpenWalletModal()
   const { disconnect } = useLottery()
   const { disconnectAsync } = useWalletSession()
   const {
@@ -64,7 +63,7 @@ function WalletPortfolio({ onNeedWallet }: { onNeedWallet?: () => void }) {
         variant="gold"
         onClick={() => {
           if (onNeedWallet) onNeedWallet()
-          else openConnectKit(true)
+          else openWallet()
         }}
       >
         Enter

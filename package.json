@@ -16,18 +16,20 @@
     "@radix-ui/react-separator": "^1.1.7",
     "@radix-ui/react-slot": "^1.2.3",
     "@radix-ui/react-tooltip": "^1.2.8",
+    "@reown/appkit": "^1.8.23",
+    "@reown/appkit-adapter-wagmi": "^1.8.23",
     "@tanstack/react-query": "^5.102.8",
+    "@wagmi/connectors": "6.2.0",
     "@zama-fhe/sdk": "^3.5.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "connectkit": "^1.9.2",
     "lucide-react": "^0.544.0",
     "motion": "^12.23.12",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "tailwind-merge": "^3.3.1",
     "viem": "^2.56.1",
-    "wagmi": "^2.15.6"
+    "wagmi": "^2.19.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.13",
@@ -40,5 +42,8 @@
     "tw-animate-css": "^1.3.8",
     "typescript": "~5.9.2",
     "vite": "^8.2.2"
+  },
+  "overrides": {
+    "@wagmi/connectors": "6.2.0"
   }
 }
