@@ -60,9 +60,10 @@ createAppKit({
   themeMode: 'dark',
   themeVariables: {
     '--apkt-accent': '#e0b35a',
-    '--apkt-color-mix': '#17140f',
-    '--apkt-color-mix-strength': 28,
+    '--apkt-color-mix': '#e0b35a',
+    '--apkt-color-mix-strength': 42,
     '--apkt-border-radius-master': '2px',
+    '--apkt-font-family': 'Outfit, ui-sans-serif, system-ui, sans-serif',
   },
   features: {
     analytics: false,
