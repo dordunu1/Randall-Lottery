@@ -14,6 +14,10 @@ export type KeeperConfig = {
   pollIntervalMs: number
   apiPort: number
   corsOrigin: string
+  /** First block to scan for Entered logs (Randall deploy block). */
+  deployBlock: bigint
+  /** Slips per scoreBatch / creditBatch tx (contract caps at MAX_BATCH = 8). */
+  batchSize: number
 }
 
 function normalizeHexKey(raw: string | undefined): `0x${string}` | undefined {
@@ -31,7 +35,7 @@ function normalizeHexKey(raw: string | undefined): `0x${string}` | undefined {
 }
 
 export function loadKeeperConfig(): KeeperConfig {
-  const rpcUrl = process.env.RPC_URL?.trim() || 'https://polygon-amoy-bor-rpc.publicnode.com'
+  const rpcUrl = process.env.RPC_URL?.trim() || 'https://ethereum-sepolia-rpc.publicnode.com'
   const poolAddress = process.env.POOL_ADDRESS?.trim() as `0x${string}` | undefined
   // Prefer KEEPER_PRIVATE_KEY; accept PRIVATE_KEY as alias (common when copying contracts/.env).
   const keeperPrivateKey = normalizeHexKey(
@@ -39,7 +43,7 @@ export function loadKeeperConfig(): KeeperConfig {
   )
 
   if (!poolAddress || !/^0x[a-fA-F0-9]{40}$/.test(poolAddress)) {
-    throw new Error('POOL_ADDRESS must be set to the deployed RandallPool address')
+    throw new Error('POOL_ADDRESS must be set to the deployed Randall address')
   }
   if (!keeperPrivateKey) {
     throw new Error(
@@ -51,6 +55,8 @@ export function loadKeeperConfig(): KeeperConfig {
   // Railway injects PORT; local/dev can use API_PORT
   const apiPort = Number(process.env.PORT ?? process.env.API_PORT ?? '8787')
   const corsOrigin = process.env.CORS_ORIGIN?.trim() || '*'
+  const deployBlockRaw = process.env.DEPLOY_BLOCK?.trim() || '0'
+  const batchSize = Number(process.env.BATCH_SIZE ?? '8')
 
   return {
     rpcUrl,
@@ -59,6 +65,8 @@ export function loadKeeperConfig(): KeeperConfig {
     pollIntervalMs: Number.isFinite(pollIntervalMs) && pollIntervalMs >= 1000 ? pollIntervalMs : 5000,
     apiPort: Number.isFinite(apiPort) && apiPort > 0 ? apiPort : 8787,
     corsOrigin,
+    deployBlock: /^\d+$/.test(deployBlockRaw) ? BigInt(deployBlockRaw) : 0n,
+    batchSize: Number.isInteger(batchSize) && batchSize >= 1 && batchSize <= 8 ? batchSize : 8,
   }
 }
 

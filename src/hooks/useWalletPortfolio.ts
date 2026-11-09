@@ -1,168 +1,214 @@
 import { useCallback, useMemo } from 'react'
-import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt } from 'wagmi'
-import { formatUnits } from 'viem'
-import { AMOY_USDC, CONTRACT_ADDRESS, isChainConfigured, poolAbi, usdcAbi } from '@/lib/chain'
+import { useAccount, useReadContract, useWriteContract } from 'wagmi'
+import { formatUnits, type Hex } from 'viem'
+import { CUSDC_ADDRESS, USDC_MOCK_ADDRESS, cusdcAbi, isHandleSet, poolAbi, poolAddress, usdcMockAbi } from '@/lib/chain'
 import { HOUSE_ADDRESS, USDC_DECIMALS } from '@/lib/config'
+import { usePrivateView, type HandleRef } from '@/hooks/usePrivateView'
+import { useTx } from '@/hooks/useTx'
+
+const READ_MS = 6000
+
+function toAmount(value: bigint | null): number | null {
+  return value == null ? null : Number(formatUnits(value, USDC_DECIMALS))
+}
 
 export function useWalletPortfolio() {
   const { address, isConnected } = useAccount()
-  const pool = isChainConfigured() ? (CONTRACT_ADDRESS as `0x${string}`) : undefined
+  const pool = poolAddress()
+  const enabled = Boolean(address && isConnected)
 
   const isHouse = useMemo(() => {
-    if (!address || !HOUSE_ADDRESS) return false
-    return (
-      /^0x[a-fA-F0-9]{40}$/i.test(HOUSE_ADDRESS) &&
-      address.toLowerCase() === HOUSE_ADDRESS.toLowerCase()
-    )
+    if (!address || !/^0x[a-fA-F0-9]{40}$/i.test(HOUSE_ADDRESS)) return false
+    return address.toLowerCase() === HOUSE_ADDRESS.toLowerCase()
   }, [address])
 
-  const { data: usdcBalanceRaw, refetch: refetchUsdc } = useReadContract({
-    address: AMOY_USDC,
-    abi: usdcAbi,
+  const { data: cusdcHandle, refetch: refetchCusdc } = useReadContract({
+    address: CUSDC_ADDRESS,
+    abi: cusdcAbi,
+    functionName: 'confidentialBalanceOf',
+    args: address ? [address] : undefined,
+    query: { enabled, refetchInterval: READ_MS },
+  })
+
+  const { data: usdcRaw, refetch: refetchUsdc } = useReadContract({
+    address: USDC_MOCK_ADDRESS,
+    abi: usdcMockAbi,
     functionName: 'balanceOf',
     args: address ? [address] : undefined,
-    query: { enabled: Boolean(address && isConnected) },
+    query: { enabled },
   })
 
-  const { data: pendingRaw, refetch: refetchPending } = useReadContract({
+  const { data: isOperator, refetch: refetchOperator } = useReadContract({
+    address: CUSDC_ADDRESS,
+    abi: cusdcAbi,
+    functionName: 'isOperator',
+    args: address && pool ? [address, pool] : undefined,
+    query: { enabled: enabled && Boolean(pool) },
+  })
+
+  const { data: pendingHandle, refetch: refetchPending } = useReadContract({
     address: pool,
     abi: poolAbi,
-    functionName: 'pending',
+    functionName: 'pendingOf',
     args: address ? [address] : undefined,
-    query: { enabled: Boolean(address && isConnected && pool) },
+    query: { enabled: enabled && Boolean(pool), refetchInterval: READ_MS },
   })
 
-  const { data: houseStatsRaw, refetch: refetchHouseStats } = useReadContract({
+  const { data: winningsHandle, refetch: refetchWinnings } = useReadContract({
     address: pool,
     abi: poolAbi,
-    functionName: 'getHouseStats',
+    functionName: 'winningsOf',
+    args: address ? [address] : undefined,
+    query: { enabled: enabled && Boolean(pool), refetchInterval: READ_MS },
+  })
+
+  const { data: volumeHandle, refetch: refetchVolume } = useReadContract({
+    address: pool,
+    abi: poolAbi,
+    functionName: 'volumeHandle',
+    query: { enabled: Boolean(pool && isHouse), refetchInterval: READ_MS },
+  })
+
+  const { data: houseFeesHandle, refetch: refetchFees } = useReadContract({
+    address: pool,
+    abi: poolAbi,
+    functionName: 'houseFeesHandle',
+    query: { enabled: Boolean(pool && isHouse), refetchInterval: READ_MS },
+  })
+
+  const { data: lastVolumeRevealHandle, refetch: refetchReveal } = useReadContract({
+    address: pool,
+    abi: poolAbi,
+    functionName: 'lastVolumeRevealHandle',
     query: { enabled: Boolean(pool && isHouse) },
-  })
-
-  const { data: depositedRaw, refetch: refetchDeposited } = useReadContract({
-    address: pool,
-    abi: poolAbi,
-    functionName: 'depositedOf',
-    args: address ? [address] : undefined,
-    query: { enabled: Boolean(address && isConnected && pool) },
   })
 
   const { data: pausedRaw, refetch: refetchPaused } = useReadContract({
     address: pool,
     abi: poolAbi,
     functionName: 'paused',
-    query: {
-      enabled: Boolean(pool),
-      refetchInterval: 5000,
-    },
+    query: { enabled: Boolean(pool), refetchInterval: 5000 },
   })
 
-  const { writeContract, data: claimHash, isPending: claiming, reset } = useWriteContract()
-  const { isLoading: confirming } = useWaitForTransactionReceipt({ hash: claimHash })
-
-  const {
-    writeContract: writePause,
-    data: pauseHash,
-    isPending: pauseWriting,
-  } = useWriteContract()
-  const { isLoading: pauseConfirming } = useWaitForTransactionReceipt({ hash: pauseHash })
-
-  const walletUsdc = useMemo(
-    () => (usdcBalanceRaw != null ? Number(formatUnits(usdcBalanceRaw, USDC_DECIMALS)) : 0),
-    [usdcBalanceRaw],
+  const refs = useMemo<HandleRef[]>(
+    () => [
+      { handle: cusdcHandle as Hex | undefined, contract: 'cusdc' },
+      { handle: pendingHandle as Hex | undefined, contract: 'pool' },
+      { handle: winningsHandle as Hex | undefined, contract: 'pool' },
+      ...(isHouse
+        ? ([
+            { handle: volumeHandle as Hex | undefined, contract: 'pool' },
+            { handle: houseFeesHandle as Hex | undefined, contract: 'pool' },
+          ] as HandleRef[])
+        : []),
+    ],
+    [cusdcHandle, houseFeesHandle, isHouse, pendingHandle, volumeHandle, winningsHandle],
   )
-  const playerPending = useMemo(
-    () => (pendingRaw != null ? Number(formatUnits(pendingRaw, USDC_DECIMALS)) : 0),
-    [pendingRaw],
-  )
-  const houseFeePending = useMemo(() => {
-    if (!isHouse || !houseStatsRaw) return 0
-    return Number(formatUnits(houseStatsRaw[1], USDC_DECIMALS))
-  }, [houseStatsRaw, isHouse])
-  const houseFeesAllTime = useMemo(() => {
-    if (!isHouse || !houseStatsRaw) return 0
-    return Number(formatUnits(houseStatsRaw[0], USDC_DECIMALS))
-  }, [houseStatsRaw, isHouse])
-  const houseWithdrawn = useMemo(() => {
-    if (!isHouse || !houseStatsRaw) return 0
-    return Number(formatUnits(houseStatsRaw[2], USDC_DECIMALS))
-  }, [houseStatsRaw, isHouse])
+  const view = usePrivateView(refs)
 
-  /** What the connected wallet should claim next (house fees take priority for house wallet). */
-  const pendingClaim = isHouse ? houseFeePending || playerPending : playerPending
-  const claimIsHouseFees = isHouse && houseFeePending > 0
+  const cusdc = toAmount(view.valueOf(cusdcHandle as Hex | undefined))
+  const pending = toAmount(view.valueOf(pendingHandle as Hex | undefined))
+  const winnings = toAmount(view.valueOf(winningsHandle as Hex | undefined))
+  const houseVolume = isHouse ? toAmount(view.valueOf(volumeHandle as Hex | undefined)) : null
+  const houseFees = isHouse ? toAmount(view.valueOf(houseFeesHandle as Hex | undefined)) : null
+  const walletUsdc = usdcRaw != null ? Number(formatUnits(usdcRaw, USDC_DECIMALS)) : 0
   const paused = Boolean(pausedRaw)
-
-  const lifetimeDeposited = useMemo(
-    () => (depositedRaw != null ? Number(formatUnits(depositedRaw, USDC_DECIMALS)) : 0),
-    [depositedRaw],
-  )
+  const volumeAlreadyPublic =
+    Boolean(volumeHandle && lastVolumeRevealHandle) &&
+    String(volumeHandle).toLowerCase() === String(lastVolumeRevealHandle).toLowerCase()
 
   const refetchAll = useCallback(() => {
+    void refetchCusdc()
     void refetchUsdc()
+    void refetchOperator()
     void refetchPending()
-    void refetchDeposited()
-    void refetchHouseStats()
+    void refetchWinnings()
+    void refetchVolume()
+    void refetchFees()
+    void refetchReveal()
     void refetchPaused()
-  }, [refetchDeposited, refetchHouseStats, refetchPaused, refetchPending, refetchUsdc])
+  }, [
+    refetchCusdc,
+    refetchFees,
+    refetchOperator,
+    refetchPaused,
+    refetchPending,
+    refetchReveal,
+    refetchUsdc,
+    refetchVolume,
+    refetchWinnings,
+  ])
 
-  const claim = useCallback(() => {
-    if (!pool) return
-    writeContract(
-      {
-        address: pool,
-        abi: poolAbi,
-        functionName: claimIsHouseFees ? 'claimHouseFees' : 'claim',
-      },
-      {
-        onSuccess: () => {
-          setTimeout(refetchAll, 1500)
-        },
-      },
-    )
-  }, [claimIsHouseFees, pool, refetchAll, writeContract])
+  const { writeContractAsync } = useWriteContract()
+  const tx = useTx()
 
-  const setPaused = useCallback(
-    (next: boolean) => {
-      if (!pool || !isHouse) return
-      writePause(
-        {
-          address: pool,
-          abi: poolAbi,
-          functionName: 'setPaused',
-          args: [next],
-        },
-        {
-          onSuccess: () => {
-            setTimeout(() => {
-              void refetchPaused()
-            }, 1500)
-          },
-        },
-      )
-    },
-    [isHouse, pool, refetchPaused, writePause],
+  const call = useCallback(
+    (key: string, functionName: 'claim' | 'claimHouseFees' | 'revealVolume') =>
+      tx
+        .run(key, [() => writeContractAsync({ address: pool!, abi: poolAbi, functionName })])
+        .finally(() => setTimeout(refetchAll, 1200)),
+    [pool, refetchAll, tx, writeContractAsync],
   )
+
+  const hasCredits = Boolean(pendingHandle && /[1-9a-f]/i.test(String(pendingHandle).slice(2)))
+  /** Only a decrypted, non-zero vault is claimable — never offer a claim on a ciphertext. */
+  const claimable = view.revealed && pending != null && pending > 0
+
+  const claim = useCallback(
+    () => (claimable ? call('claim', 'claim') : Promise.resolve()),
+    [call, claimable],
+  )
+  const claimHouseFees = useCallback(() => call('claimHouseFees', 'claimHouseFees'), [call])
+  const revealVolume = useCallback(() => call('revealVolume', 'revealVolume'), [call])
+  const setPaused = useCallback(
+    (next: boolean) =>
+      tx
+        .run('pause', [
+          () => writeContractAsync({ address: pool!, abi: poolAbi, functionName: 'setPaused', args: [next] }),
+        ])
+        .finally(() => setTimeout(() => void refetchPaused(), 1200)),
+    [pool, refetchPaused, tx, writeContractAsync],
+  )
+
+  /** What the header / dock nudges toward: player winnings, or house fees for the house wallet. */
+  const pendingClaim = (isHouse ? (houseFees ?? 0) || (pending ?? 0) : (pending ?? 0)) || 0
+  const claimIsHouseFees = isHouse && (houseFees ?? 0) > 0
 
   return {
     address,
     isConnected,
     isHouse,
     poolConfigured: Boolean(pool),
-    walletUsdc,
-    pendingClaim,
-    playerPending,
-    houseFeePending,
-    houseFeesAllTime,
-    houseWithdrawn,
-    claimIsHouseFees,
-    lifetimeDeposited,
     paused,
+    isOperator: Boolean(isOperator),
+    walletUsdc,
+    cusdc,
+    pending,
+    winnings,
+    houseVolume,
+    houseFees,
+    volumeAlreadyPublic,
+    hasCredits,
+    claimable,
+    /** Permit granted, relayer still returning the clear value. */
+    pendingLoading: view.revealed && hasCredits && pending == null,
+    winningsLoading: view.revealed && isHandleSet(winningsHandle as string | undefined) && winnings == null,
+    pendingClaim,
+    claimIsHouseFees,
+    revealed: view.revealed,
+    reveal: view.reveal,
+    granting: view.granting,
+    decrypting: view.decrypting,
+    decryptError: view.error,
+    claim: claimIsHouseFees ? claimHouseFees : claim,
+    claimPlayer: claim,
+    claimHouseFees,
+    revealVolume,
     setPaused,
-    pausing: pauseWriting || pauseConfirming,
-    claim,
-    claiming: claiming || confirming,
+    busy: tx.busy,
+    claiming: tx.busy === 'claim' || tx.busy === 'claimHouseFees',
+    pausing: tx.busy === 'pause',
+    txError: tx.error,
     refetchAll,
-    resetClaim: reset,
   }
 }

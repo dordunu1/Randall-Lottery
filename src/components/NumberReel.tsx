@@ -8,6 +8,8 @@ const STAGE = 396
 const COPIES = 12
 const STRIP = Array.from({ length: COPIES * 30 }, (_, i) => (i % 30) + 1)
 const CENTER = STAGE / 2
+/** Tiles per second while waiting on the encrypted ball (matches the landing spin's opening pace). */
+const ROLL_SPEED = 15
 
 const CABINET = `${import.meta.env.BASE_URL}assets/cabinet_panel.webp`
 
@@ -23,11 +25,12 @@ function NumberReel() {
   const { phase, winningNumber, drawNonce } = useLottery()
   const stripRef = useRef<HTMLDivElement>(null)
   const visualRef = useRef(30)
-  const modeRef = useRef<'idle' | 'spin' | 'hold'>('idle')
+  const modeRef = useRef<'idle' | 'roll' | 'spin' | 'hold'>('idle')
   const spinFrom = useRef(0)
   const spinTo = useRef(0)
   const spinStarted = useRef(0)
   const rafRef = useRef(0)
+  const rollSpeed = useRef(0)
   const hit = phase === 'revealed' && winningNumber != null
 
   useEffect(() => {
@@ -47,6 +50,12 @@ function NumberReel() {
         if (visualRef.current > 90) {
           visualRef.current = 30 + (visualRef.current % 30)
         }
+      } else if (modeRef.current === 'roll') {
+        // Open-ended roll while the encrypted ball is drawn + decrypted; the strip repeats every
+        // 30 tiles, so wrapping by 60 is invisible.
+        rollSpeed.current = Math.min(ROLL_SPEED, rollSpeed.current + (dt / 1000) * ROLL_SPEED * 1.4)
+        visualRef.current += (dt / 1000) * rollSpeed.current
+        if (visualRef.current > 150) visualRef.current -= 60
       } else if (modeRef.current === 'spin') {
         const t = Math.min(1, (now - spinStarted.current) / (DRAW_SPIN_MS - 80))
         const eased =
@@ -72,12 +81,14 @@ function NumberReel() {
       return
     }
     if (phase === 'locking') {
-      modeRef.current = 'hold'
+      if (modeRef.current !== 'roll') rollSpeed.current = 0.4
+      modeRef.current = 'roll'
       return
     }
     if (phase === 'drawing' && winningNumber != null) {
       const from = visualRef.current
-      const target = indexForNumber(from, winningNumber, 7)
+      // Already rolling at speed → fewer loops so the hand-off into the ease-out stays seamless.
+      const target = indexForNumber(from, winningNumber, modeRef.current === 'roll' ? 4 : 7)
       spinFrom.current = from
       spinTo.current = target
       spinStarted.current = performance.now()
@@ -111,8 +122,8 @@ function NumberReel() {
         </div>
         <p className="mb-3 text-center font-display text-[11px] tracking-[0.5em] text-gold uppercase">
           {(phase === 'open' || phase === 'waiting') && 'The wheel'}
-          {phase === 'locking' && 'Sealed'}
-          {phase === 'drawing' && 'Drawing'}
+          {phase === 'locking' && 'Drawing · encrypted'}
+          {phase === 'drawing' && 'Landing'}
           {phase === 'revealed' && winningNumber != null && `Number ${winningNumber}`}
         </p>
 

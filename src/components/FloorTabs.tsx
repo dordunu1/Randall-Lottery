@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
+import { Lock } from 'lucide-react'
 import { useRoundBoard } from '@/hooks/useRoundBoard'
-import { formatUsdc } from '@/lib/utils'
 import { History, SlipHistory } from '@/components/SidePanels'
 
 export type FloorTab = 'slip' | 'board' | 'balls'
@@ -11,10 +11,10 @@ const TABS: { id: FloorTab; label: string }[] = [
   { id: 'balls', label: 'Last balls' },
 ]
 
-function SeatChip({ n }: { n: number }) {
+function SealedChip() {
   return (
-    <span className="inline-grid size-6 place-items-center rounded-full border border-brass/35 bg-[#120e0a]/80 font-reel text-[11px] leading-none text-gold">
-      {n}
+    <span className="inline-grid size-6 place-items-center rounded-full border border-brass/35 bg-[#120e0a]/80 text-gold/70">
+      <Lock className="size-3" />
     </span>
   )
 }
@@ -25,12 +25,12 @@ function BoardPanel() {
   return (
     <div className="plaque floor-plaque-fill rounded-[22px] px-4 py-4 sm:px-5">
       <p className="mb-3 shrink-0 font-display text-[11px] tracking-[0.22em] text-brass uppercase">
-        {configured && roundId != null ? `Round ${roundId} · tickets in` : 'This round · tickets in'}
+        {configured && roundId != null ? `Round ${roundId} · sealed slips` : 'This round · sealed slips'}
       </p>
       <div className="floor-plaque-body">
         {!configured ? (
           <p className="font-mono text-[11px] text-mute">
-            Set `VITE_KEEPER_API_URL` (keeper `/api/board`) to show live entrants.
+            Set `VITE_CONTRACT_ADDRESS` or `VITE_KEEPER_API_URL` to show live entrants.
           </p>
         ) : error && board.length === 0 ? (
           <p className="font-mono text-[11px] text-mute">Board offline — {error}</p>
@@ -49,27 +49,18 @@ function BoardPanel() {
                     : 'border-brass/20 bg-black/30'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-display text-sm text-gold">{row.rank}</span>
-                      <span className="min-w-0 truncate font-mono text-[11px] text-ink/90">
-                        {row.label}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {row.numbers.map((n) => (
-                        <SeatChip key={n} n={n} />
-                      ))}
-                    </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="font-display text-sm text-gold">{row.rank}</span>
+                    <span className="min-w-0 truncate font-mono text-[11px] text-ink/90">
+                      {row.label}
+                    </span>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <p className="font-mono text-[11px] text-gold">
-                      {formatUsdc(row.stake, 2)} <span className="text-mute">USDC</span>
-                    </p>
-                    <p className="mt-0.5 font-mono text-[10px] text-mute">
-                      {row.tickets} ticket{row.tickets === 1 ? '' : 's'}
-                    </p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {Array.from({ length: 3 }, (_, i) => (
+                      <SealedChip key={i} />
+                    ))}
+                    <span className="ml-1 font-mono text-[10px] text-mute">sealed</span>
                   </div>
                 </div>
               </li>

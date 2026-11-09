@@ -1,70 +1,51 @@
-# Randall keeper — Polygon Amoy
+# Randall keeper — Sepolia
 
-Runs the post-round pipeline when nobody calls the contract manually:
+Drives the confidential round pipeline when nobody calls the contract manually. Every call is permissionless; the keeper just pays gas.
 
-1. **`draw()`** — after `endsAt`, samples encrypted winning number 1–30
-2. **`decryptPublicValues([handle])`** — via `@zama-fhe/sdk` RelayerNode
-3. **`settle(winningNumber, abiEncoded, proof)`** — on-chain KMS verification
+| Status | Keeper action |
+| --- | --- |
+| Open, clock over, < 2 players | `closeRound()` (roll empty pot / refund solo player) |
+| Open, clock over, ≥ 2 players | `draw()` |
+| Drawing | public-decrypt the winning tile → `revealWinning(abi, proof)` |
+| Scoring | `scoreBatch(BATCH_SIZE)` |
+| Splitting | public-decrypt H → `finalize(abi, proof)` |
+| Crediting | `creditBatch(BATCH_SIZE)` |
 
-Also serves the board / analytics HTTP API used by the frontend.
+Public decryption uses `@zama-fhe/sdk/node` (`RelayerNode`, Sepolia preset, `sdk.decryption.decryptPublicValues`). The keeper never sees slips, stakes, pots or winners — only values the contract made publicly decryptable.
 
-## Setup (local)
+Also serves a **public-only** board/analytics API for the frontend.
+
+## Setup
 
 ```bash
 cd keeper
 npm install
-cp .env.example .env
-# edit .env — POOL_ADDRESS + KEEPER_PRIVATE_KEY (Amoy POL for gas)
+cp .env.example .env    # POOL_ADDRESS + KEEPER_PRIVATE_KEY (Sepolia ETH for gas)
+npm start               # poll loop + API
+npm run once            # single tick, prints the board snapshot and exits
 ```
 
-```bash
-npm start          # poll loop + API
-npm run once       # single tick (CI / manual)
-```
-
-The keeper wallet does **not** need to be the house address — any funded Amoy account works.
-
-## Deploy on Railway
-
-1. New service → deploy from this GitHub repo.
-2. Set **Root Directory** to `keeper` (this folder).
-3. Railway reads `railway.toml` / `nixpacks.toml` here — install = `npm ci`, start = `npm start` (no second install in build).
-4. Add variables (Variables tab):
+## Env
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `POOL_ADDRESS` | yes | Deployed `RandallPool` on Amoy |
-| `KEEPER_PRIVATE_KEY` | yes | `0x` + 64 hex chars, Amoy POL for gas. `PRIVATE_KEY` is accepted as an alias. Prefer one name only. |
-| `RPC_URL` | recommended | Stable RPC (Alchemy / PublicNode). Avoid flaky public endpoints. |
-| `CORS_ORIGIN` | recommended | Frontend origin, e.g. `https://your-app.netlify.app` (or `*` for test) |
+| `POOL_ADDRESS` | yes | Randall on Sepolia |
+| `KEEPER_PRIVATE_KEY` | yes | `0x` + 64 hex; `PRIVATE_KEY` accepted as alias. ~5 txs per round. |
+| `RPC_URL` | recommended | Default PublicNode Sepolia |
+| `DEPLOY_BLOCK` | recommended | Start block for `Entered` log scans |
+| `BATCH_SIZE` | no | 1–8, default 8 (HCU-bounded) |
+| `CORS_ORIGIN` | no | Default `*` |
 | `POLL_INTERVAL_MS` | no | Default `5000` |
-| `PORT` | no | **Injected by Railway** — do not set `API_PORT` unless you override |
+| `API_PORT` / `PORT` | no | Default `8787`; Railway injects `PORT` |
 
-5. After deploy, copy the public URL into the frontend:
-
-```env
-VITE_KEEPER_API_URL=https://<your-service>.up.railway.app
-```
-
-Health check: `GET /health` (also `/api/health`).
+## API
 
 | Route | What |
 | --- | --- |
-| `GET /api/board` | Live board + recent balls / entries |
-| `GET /api/house` | House fees all-time, fee pending, withdrawn (from `getHouseStats()`) |
-| `GET /api/analytics` | Full analytics snapshot for the UI |
+| `GET /health` | Liveness |
+| `GET /api/board` | Round, status, entrants (addresses only), recent balls (number, H, rollover), entry txs, last revealed volume |
+| `GET /api/analytics` | Public aggregates: draws, rollovers, winning tickets, ball frequency, active wallets |
 
-`getHouseStats()` is a single eth_call. Ball history loads every settled round once at keeper boot (no 12-round cap). Analytics/house endpoints cache ~2s so clicking the UI does not spam RPC.
+## Railway
 
-## Env (local)
-
-| Variable | Required | Description |
-| --- | --- | --- |
-| `POOL_ADDRESS` | yes | Deployed `RandallPool` on Amoy |
-| `KEEPER_PRIVATE_KEY` | yes | `0x` hex key for gas |
-| `RPC_URL` | no | Default PublicNode Amoy |
-| `API_PORT` / `PORT` | no | Default `8787`; Railway uses `PORT` |
-| `POLL_INTERVAL_MS` | no | Default `5000` |
-| `CORS_ORIGIN` | no | Default `*` |
-
-Amoy testnet relayer needs **no API key** (`relayer.testnet.zama.org`).
+Root directory `keeper`, start `npm start`, set the variables above, then point the frontend at it with `VITE_KEEPER_API_URL`.

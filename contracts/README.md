@@ -1,135 +1,75 @@
-# RandallPool — Polygon Amoy
+# Randall — confidential lottery on Sepolia
 
-Confidential **draw**, plain **USDC** pot.
+`contracts/Randall.sol` · Zama FHEVM (`@fhevm/solidity` 0.13, `ZamaEthereumConfig`) · paid in Zama's Sepolia **cUSDC** (ERC-7984, `0x7c5BF43B851c1dff1a4feE8dB225b87f2C223639`).
 
-Zama fhEVM is used only for the winning number. Entry and payouts are ordinary ERC-20 transfers of Circle **test USDC** on Polygon Amoy (`0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582`, 6 decimals). That keeps balances, approvals, and claims simple.
+Deployed: **`0x2237502935C319D5b73E6BdCF8dB025Aa0Da6eA4`** (Sepolia).
 
-## Imports
+The legacy plain-USDC `RandallPool` on Polygon Amoy still lives in this folder (`deploy:amoy`, bot scripts) but the app now targets Randall.
 
-```solidity
-import {FHE, euint8} from "@fhevm/solidity/lib/FHE.sol";
-import {ZamaPolygonConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
-import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+## Rules
+
+- 30 tiles, up to 5 picks, multiplier 1/2/3/5, **1 cUSDC per ticket** → cost = picks × multiplier.
+- Up to 32 players per round, one slip per wallet per round.
+- 15% house cut when there is at least one winning ticket; otherwise the whole encrypted pot rolls over.
+- Pari-mutuel: `perTicket = (pot − houseCut) / H`, where H is the total number of winning tickets.
+
+## Lifecycle
+
+```
+Open ──enter()────────────► players seal slips (encrypted tiles + multiplier)
+     ──closeRound()───────► 0 players: roll pot · 1 player: encrypted refund
+     ──soloExit()─────────► solo player leaves early with an encrypted refund
+     ──draw()─────────────► Drawing   FHE.randEuint8 rejection-sampled to 1..30, made publicly decryptable
+Drawing ──revealWinning()─► Scoring   KMS proof checked (FHE.checkSignatures)
+Scoring ──scoreBatch(n)───► Splitting hits per slip under FHE; last batch publishes H
+Splitting ──finalize()────► Crediting H = 0 → rollover; else house cut + perTicket
+Crediting ──creditBatch(n)► Settled   every player gets hits × perTicket (encrypted, zero for losers)
+                             → next round opens
+claim()          pays the caller's encrypted pending as cUSDC
+claimHouseFees() / revealVolume() / setPaused() / setRoundDuration()   house only
 ```
 
-Install from this folder:
+Every step after `enter` is permissionless; the [keeper](../keeper/README.md) just calls them.
+
+## Entry and funding
+
+1. Player calls `cUSDC.setOperator(Randall, until)` once.
+2. Browser encrypts `[t1..t5, multiplier]` as six `euint8` with one input proof (empty tiles = 0).
+3. `enter()` validates under FHE (tiles in 1..30, multiplier in {1,2,3,5}), computes `cost = tickets × 1 cUSDC`, `allowTransient(cost, cUSDC)` and calls `confidentialTransferFrom(player, this, cost)`.
+4. If the transferred amount ≠ cost (balance too low), the multiplier is `select`-ed to 0 → a **void slip**. It doesn't revert, so a failed entry is indistinguishable from a funded one.
+
+`confidentialTransferAndCall` isn't used for entry: inside the callback `msg.sender` is the token, so the input proof (bound to the player + Randall) wouldn't verify.
+
+## Confidentiality
+
+| Data | Type | Who can decrypt |
+| --- | --- | --- |
+| Slip tiles, multiplier, stake, hits | `euint8` / `euint64` | Player |
+| Pot / rollover | `euint64` | Nobody (contract only) |
+| Winning number | `euint8` → public | Everyone after `draw()` |
+| Winning-ticket count H | `euint16` → public | Everyone (needed as plaintext divisor) |
+| Pending / lifetime winnings | `euint64` | Player |
+| Total volume, house fees | `euint64` | House; volume publicly on `revealVolume()` |
+
+Soft leaks: a winner learns the pot from their prize × H; consecutive volume reveals bracket the volume in between; in a 2-player round H > 0 shows that one of the two won (not which).
+
+## HCU budget (measured in the mock)
+
+| Tx | HCU | Depth |
+| --- | --- | --- |
+| `enter` | 3.18M | 1.42M |
+| `scoreBatch(8)` | 8.66M | 1.29M |
+| `finalize` | 2.8M | — |
+| `creditBatch(8)` | 7.36M | — |
+
+All well under the 20M per-tx / 5M depth caps, hence `MAX_BATCH = 8`.
+
+## Commands
 
 ```bash
-cd contracts && npm install
+npm install
+npm test                 # 9 tests on the FHEVM mock
+npm run deploy:sepolia   # needs PRIVATE_KEY with Sepolia ETH; CUSDC_ADDRESS, HOUSE_ADDRESS, ROUND_DURATION_SECONDS
 ```
 
-`@fhevm/solidity` is the Zama coprocessor library (`ZamaPolygonConfig` sets Amoy addresses). `@openzeppelin/contracts` is SafeERC20 + reentrancy — USDC stays a normal ERC-20.
-
-## Why claim, not push
-
-Instant `transfer` to every winner in `settle` fails if one recipient reverts, and the gas grows with the winner list. The contract instead:
-
-1. Verifies the Zama public-decrypt proof (`FHE.checkSignatures`). Status moves off `Drawing` so the same proof cannot settle twice.
-2. Takes 15% for `house` (only when the number has at least one seat).
-3. Credits `pending[winner]` in batches via `distribute`. The payout cursor only moves forward, so a seat cannot be credited twice.
-4. `claim()` zeros `pending[msg.sender]` **before** `safeTransfer` (`nonReentrant`). A second call reverts `NothingToClaim`.
-
-Empty hits roll the **full** pot to the next round. No house cut on a rollover.
-
-`totalPending + unallocated()` is never allowed to exceed the USDC sitting in the contract.
-
-## Volume accounting
-
-Every successful `enter` records the USDC that actually moved in. Rollover is **not** counted again.
-
-| Storage | Meaning |
-| --- | --- |
-| `totalVolume` | Lifetime deposits. Only increases. |
-| `rounds[id].deposited` | Fresh USDC taken in that round. |
-| `rounds[id].pot` | That round's deposits plus any rollover. |
-| `depositedOf[account]` | Lifetime deposits by that wallet. |
-| `roundDepositedOf[round][account]` | That wallet's deposits in one round. |
-
-`getVolume()` returns `(lifetime, currentDeposited, currentPot)`.
-
-## Multiplier (proportional payout)
-
-`enter(numbers, multiplier)` charges `numbers.length × multiplier × 1 USDC` and pushes the player’s address onto each chosen seat **once per multiplier unit**. Example: one number at 5× adds five entries on that seat.
-
-On `settle`, `share = prize / winnerCount` where `winnerCount` is the length of the seat list for the winning number — not “one wallet, one share”. Two players on #12 at 1× and 5× split **1 : 5** of the prize after house. The contract credits `share` per list entry in `distribute`, so the 5× player accumulates five shares.
-
-This matches the demo frontend, which mints one ticket per multiplier unit per number.
-
-## Flow
-
-```
-enter(uint8[] numbers, uint8 multiplier)
-  max 5 distinct numbers, multiplier 1–5
-  effects, then USDC safeTransferFrom → pot, deposited, totalVolume
-
-draw()                         // after endsAt, once (handlePublished)
-  winning = _drawUniformWinning()          // uniform 1–30 (rejection on [0,63])
-  FHE.allowThis(winning)
-  FHE.makePubliclyDecryptable(winning)
-
-publicDecrypt([handle])        // @zama-fhe/sdk RelayerNode (keeper) or RelayerWeb (browser)
-  → cleartext + abiEncodedClearValues + decryptionProof
-
-settle(uint8 winning, bytes abiEncoded, bytes proof)
-  FHE.checkSignatures(...)
-  if no seats on that number → open next round with rollover
-  else house 15%, prize = pot − house, status = Settling
-
-distribute(uint256 limit)
-  pending[winner] += prize / winnerCount   // cursor only increases
-  when finished → open next round
-
-claim()
-  pending[msg.sender] = 0
-  totalPending -= amount
-  USDC safeTransfer
-```
-
-Docs followed:
-
-- Random: https://docs.zama.org/protocol/solidity-guides/smart-contract/operations/random
-- Public decrypt: https://docs.zama.org/protocol/solidity-guides/smart-contract/oracle
-- Pattern: https://docs.zama.org/protocol/examples/basic/decryption/heads-or-tails
-- Inherit `ZamaPolygonConfig` (chain id 80002)
-
-## Deploy
-
-Use a Zama fhEVM Hardhat workspace (`@fhevm/hardhat-plugin`, `@fhevm/solidity`).
-
-```bash
-# example constructor (ROUND_DURATION_SECONDS defaults to 300 = 5 min)
-USDC=0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582
-HOUSE=<your-treasury>
-ROUND_DURATION_SECONDS=300
-
-npm run deploy:amoy
-```
-
-## Admin controls
-
-House wallet (`onlyHouse`) can:
-
-- `setRoundDuration(seconds)` — 60s … 7 days; applies to the **next** opened round
-- `setPaused(true|false)` — **full emergency freeze**: blocks enter, draw, settle, claim, soloExit, closeRound, fees, and admin setters. Only `setPaused` itself still works (so house can unpause). Views stay readable.
-
-Frontend: open the wallet icon while connected as house → **Pause contract** / **Resume contract**.
-
-Then set on the frontend:
-
-```
-VITE_CONTRACT_ADDRESS=0x...
-VITE_HOUSE_ADDRESS=0x...
-VITE_WALLETCONNECT_PROJECT_ID=...
-```
-
-## Keeper bot
-
-After deploy, run the permissionless keeper in [`keeper/`](../keeper/) so rounds auto-progress:
-
-```
-draw → publicDecrypt → settle → distribute
-```
-
-See [`keeper/README.md`](../keeper/README.md).
+Docs followed: [Zama Protocol](https://docs.zama.org/protocol/latest) — random, public decryption + `checkSignatures`, ACL, input proofs; OpenZeppelin Confidential Contracts ERC-7984 operators.

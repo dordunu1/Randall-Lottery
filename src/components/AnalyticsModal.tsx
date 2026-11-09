@@ -4,7 +4,7 @@ import {
   Coins,
   Landmark,
   Layers3,
-  Sparkles,
+  Lock,
   Ticket,
   Trophy,
   Users,
@@ -24,47 +24,44 @@ type Metric = {
 }
 
 function metricsFrom(data: AnalyticsSnapshot): Metric[] {
+  const hot = data.ballFrequency[0]
   return [
     {
       key: 'pot',
       label: 'Live pot',
-      value: `${formatUsdc(data.round.pot, 2)} USDC`,
-      hint: `Round ${data.round.id} · ${data.round.status}`,
-      Icon: Coins,
+      value: '•••• sealed',
+      hint: `Round ${data.round.id} · ${data.round.status} · encrypted euint64`,
+      Icon: Lock,
     },
     {
       key: 'volume',
-      label: 'Lifetime volume',
-      value: `${formatUsdc(data.lifetime.volume, 2)} USDC`,
-      hint: 'All enter() deposits to date',
+      label: 'Revealed volume',
+      value: data.lifetime.volume == null ? '•••• sealed' : `${formatUsdc(data.lifetime.volume, 2)} cUSDC`,
+      hint:
+        data.lifetime.volumeRound == null
+          ? 'House has not made the volume public yet'
+          : `Publicly decrypted by the house at round ${data.lifetime.volumeRound}`,
       Icon: Layers3,
     },
     {
-      key: 'house-all',
-      label: 'House fees · all time',
-      value: `${formatUsdc(data.lifetime.houseFeesAllTime, 2)} USDC`,
-      hint: `${formatUsdc(data.lifetime.houseWithdrawn, 2)} withdrawn on-chain`,
-      Icon: Landmark,
+      key: 'draws',
+      label: 'Balls drawn',
+      value: String(data.lifetime.draws),
+      hint: `${data.lifetime.rollovers} rollovers · FHE random, publicly decrypted`,
+      Icon: Coins,
     },
     {
-      key: 'pending',
-      label: 'House fees · pending',
-      value: `${formatUsdc(data.lifetime.housePending, 2)} USDC`,
-      hint: 'houseFeePending — claim via claimHouseFees()',
-      Icon: Sparkles,
-    },
-    {
-      key: 'prizes',
-      label: 'Prizes paid',
-      value: `${formatUsdc(data.lifetime.prizesPaid, 2)} USDC`,
-      hint: `${data.lifetime.draws} draws · ${data.lifetime.rollovers} rollovers`,
+      key: 'tickets',
+      label: 'Winning tickets',
+      value: String(data.lifetime.winningTickets),
+      hint: 'Sum of published H — who won stays encrypted',
       Icon: Trophy,
     },
     {
-      key: 'seats',
-      label: 'Seats this round',
-      value: String(data.round.tickets),
-      hint: `${data.round.players} wallets · ${formatUsdc(data.round.deposited, 2)} USDC in`,
+      key: 'round',
+      label: 'Slips this round',
+      value: String(data.round.players),
+      hint: 'Wallets are public; tiles & stakes are not',
       Icon: Ticket,
     },
     {
@@ -75,13 +72,18 @@ function metricsFrom(data: AnalyticsSnapshot): Metric[] {
       Icon: Users,
     },
     {
-      key: 'heat',
-      label: 'Hottest number',
-      value: data.numberHeat[0] ? `#${data.numberHeat[0].number}` : '—',
-      hint: data.numberHeat[0]
-        ? `${formatUsdc(data.numberHeat[0].seats, 1)} weighted seats now`
-        : 'No seats yet',
+      key: 'hot',
+      label: 'Most drawn ball',
+      value: hot ? `#${hot.number}` : '—',
+      hint: hot ? `${hot.hits} hit${hot.hits === 1 ? '' : 's'} in the history window` : 'No draws yet',
       Icon: ChartPie,
+    },
+    {
+      key: 'house',
+      label: 'House fees',
+      value: '•••• sealed',
+      hint: 'Encrypted 15% cut — only the house can decrypt',
+      Icon: Landmark,
     },
   ]
 }
@@ -99,19 +101,19 @@ function SeriesChart({ series }: { series: AnalyticsSnapshot['roundSeries'] }) {
   if (series.length === 0) {
     return <p className="font-mono text-[11px] text-mute">No settled rounds in the history window yet.</p>
   }
-  const max = Math.max(...series.map((s) => (s.rollover ? 0.01 : Math.max(s.prize, s.houseCut, 0.01))), 0.01)
+  const max = Math.max(...series.map((s) => Math.max(s.players, s.winningTickets, 1)), 1)
 
   return (
     <div className="analytics-series-scroll space-y-2.5">
       {series.map((row) => {
-        const prizePct = row.rollover ? 0 : (row.prize / max) * 100
-        const housePct = row.rollover ? 0 : (row.houseCut / max) * 100
+        const playersPct = (row.players / max) * 100
+        const ticketsPct = row.rollover ? 0 : (row.winningTickets / max) * 100
         return (
           <div key={row.round} className="grid grid-cols-[2.75rem_1fr_auto] items-center gap-3">
             <span className="font-mono text-[11px] text-mute">r{row.round}</span>
             <div className="analytics-bar-track">
-              <div className="analytics-bar-prize" style={{ width: `${prizePct}%` }} />
-              <div className="analytics-bar-house" style={{ width: `${housePct}%` }} />
+              <div className="analytics-bar-prize" style={{ width: `${ticketsPct}%` }} />
+              <div className="analytics-bar-house" style={{ width: `${Math.max(0, playersPct - ticketsPct)}%` }} />
             </div>
             <span className="font-mono text-[11px] text-gold">
               {row.rollover ? 'roll' : `#${row.winningNumber}`}
@@ -120,7 +122,7 @@ function SeriesChart({ series }: { series: AnalyticsSnapshot['roundSeries'] }) {
         )
       })}
       <p className="font-mono text-[10px] tracking-wide text-mute uppercase">
-        Gold = player prize · brass = house cut
+        Gold = winning tickets (H) · brass = players · amounts sealed
       </p>
     </div>
   )
@@ -163,7 +165,8 @@ export function AnalyticsModal({
                   Analytics
                 </p>
                 <p className="mt-1.5 max-w-xl text-sm text-ink/85 sm:text-[15px]">
-                  Live pot, all-time house fees vs pending in-contract, and table heat from the keeper.
+                  What the chain makes public: draws, winning-ticket counts, entrants, and any volume the
+                  house chose to reveal. Everything else is encrypted.
                 </p>
               </div>
               <button
@@ -216,34 +219,34 @@ export function AnalyticsModal({
                   </div>
                   <div className="analytics-card">
                     <p className="font-display text-[11px] tracking-[0.28em] text-brass uppercase">
-                      Number heat
+                      Ball frequency
                     </p>
                     <div className="mt-4 flex flex-wrap gap-2.5">
-                      {data.numberHeat.length === 0 && (
-                        <p className="font-mono text-[11px] text-mute">No seats this round.</p>
+                      {data.ballFrequency.length === 0 && (
+                        <p className="font-mono text-[11px] text-mute">No draws yet.</p>
                       )}
-                      {data.numberHeat.map((h) => (
+                      {data.ballFrequency.map((h) => (
                         <span key={h.number} className="analytics-heat-chip">
                           <strong>#{h.number}</strong>
-                          <span>{formatUsdc(h.seats, 1)}</span>
+                          <span>{h.hits}×</span>
                         </span>
                       ))}
                     </div>
                     <p className="mt-5 font-display text-[11px] tracking-[0.28em] text-brass uppercase">
-                      Top wallets
+                      Most active wallets
                     </p>
                     <ul className="mt-3 space-y-2">
-                      {data.topPlayers.length === 0 && (
+                      {data.activeWallets.length === 0 && (
                         <li className="font-mono text-[11px] text-mute">No entries indexed yet.</li>
                       )}
-                      {data.topPlayers.map((p) => (
+                      {data.activeWallets.map((p) => (
                         <li
                           key={p.address}
                           className="flex items-center justify-between gap-2 font-mono text-xs"
                         >
                           <span className="truncate text-ink/85">{p.label}</span>
                           <span className="shrink-0 text-gold">
-                            {formatUsdc(p.stake, 2)} · {p.tickets}t
+                            {p.entries} slip{p.entries === 1 ? '' : 's'} · stakes sealed
                           </span>
                         </li>
                       ))}
@@ -251,8 +254,8 @@ export function AnalyticsModal({
                   </div>
                 </div>
                 <p className="mt-5 font-mono text-[10px] text-mute">
-                  Updated {new Date(data.updatedAt).toLocaleTimeString()} · house fees all-time from
-                  on-chain rounds · pending is live contract balance
+                  Updated {new Date(data.updatedAt).toLocaleTimeString()} · public facts only — pots,
+                  stakes, picks, winners and fees are Zama FHE ciphertexts
                 </p>
               </>
             )}

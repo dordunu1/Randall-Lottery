@@ -1,37 +1,34 @@
 import { KEEPER_API_URL } from '@/lib/config'
 
+export type ChainStatus = 'open' | 'drawing' | 'scoring' | 'splitting' | 'crediting' | 'settled'
+
+/** Keeper `/api/board` — only public facts. Slips, stakes, pots and winners stay encrypted. */
 export type KeeperBoardResponse = {
   roundId: number
   endsAt: number
-  status: 'open' | 'drawing' | 'settled'
-  pot: number
-  ticketCount: number
+  status: ChainStatus
   playerCount: number
-  board: {
-    owner: string
-    label: string
-    tickets: number
-    stake: number
-    numbers: number[]
-  }[]
+  cursor: number
+  /** Current round's ball once publicly decrypted (0 before). */
+  winningNumber?: number
+  /** Current round's published H (0 before scoring finishes). */
+  winningTickets?: number
+  paused: boolean
+  board: { owner: string; label: string }[]
   recentBalls?: {
     round: number
     winningNumber: number
-    prize: number
-    houseCut?: number
+    winningTickets: number
+    players: number
     rollover: boolean
-    winnerCount?: number
-    winners?: { address: string; label: string; seats: number }[]
   }[]
   recentEntries?: {
     roundId: number
     player: string
     label: string
-    numbers: number[]
-    multiplier: number
-    tickets: number
-    cost: number
+    txHash: string
   }[]
+  volume: { amount: number; round: number; handle: string } | null
   updatedAt: string
 }
 

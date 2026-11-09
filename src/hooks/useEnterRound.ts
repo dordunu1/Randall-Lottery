@@ -1,97 +1,69 @@
-import { useCallback, useState } from 'react'
-import { useAccount, usePublicClient, useReadContract, useWriteContract } from 'wagmi'
-import { maxUint256 } from 'viem'
-import {
-  AMOY_USDC,
-  isChainConfigured,
-  poolAbi,
-  ticketCostUnits,
-  usdcAbi,
-} from '@/lib/chain'
-import { CONTRACT_ADDRESS, type Multiplier } from '@/lib/config'
+import { useCallback } from 'react'
+import { useAccount, useWriteContract } from 'wagmi'
+import { useEncrypt } from '@zama-fhe/react-sdk'
+import type { Hex } from 'viem'
+import { CUSDC_ADDRESS, cusdcAbi, poolAbi, poolAddress } from '@/lib/chain'
+import { MAX_PICKS, type Multiplier } from '@/lib/config'
+import { useTx } from '@/hooks/useTx'
 
-function describeTxError(error: unknown) {
-  if (error instanceof Error) {
-    const msg = error.message
-    if (/user rejected|denied|cancelled/i.test(msg)) return 'Transaction cancelled in wallet.'
-    if (/insufficient funds/i.test(msg)) return 'Not enough POL for gas on Polygon Amoy.'
-    if (/Paused|0x9e87\w*/i.test(msg)) return 'Contract is paused by the house.'
-    return msg.split('\n')[0] ?? msg
-  }
-  return 'Transaction failed.'
-}
+/** Operator approval lasts a year; Randall can only pull the exact encrypted cost of a slip. */
+const OPERATOR_SECONDS = 365 * 24 * 60 * 60
 
 export function useEnterRound(onSuccess?: () => void) {
   const { address, isConnected } = useAccount()
-  const publicClient = usePublicClient()
-  const pool = isChainConfigured() ? (CONTRACT_ADDRESS as `0x${string}`) : undefined
-  const [entering, setEntering] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
+  const pool = poolAddress()
   const { writeContractAsync } = useWriteContract()
-
-  const { data: allowance, refetch: refetchAllowance } = useReadContract({
-    address: AMOY_USDC,
-    abi: usdcAbi,
-    functionName: 'allowance',
-    args: address && pool ? [address, pool] : undefined,
-    query: { enabled: Boolean(address && pool && isConnected) },
-  })
+  const { mutateAsync: encrypt } = useEncrypt()
+  const tx = useTx()
 
   const enterRound = useCallback(
-    async (numbers: number[], multiplier: Multiplier) => {
-      if (!pool || !address || !publicClient) {
-        setError('Pool or wallet not ready.')
-        return
+    async (numbers: number[], multiplier: Multiplier, needsOperator: boolean) => {
+      if (!pool || !address) throw new Error('Pool or wallet not ready.')
+      if (numbers.length === 0 || numbers.length > MAX_PICKS) return
+
+      const tiles = [...numbers, ...Array(MAX_PICKS - numbers.length).fill(0)] as number[]
+      const steps: Array<() => Promise<Hex | void>> = []
+
+      if (needsOperator) {
+        steps.push(() =>
+          writeContractAsync({
+            address: CUSDC_ADDRESS,
+            abi: cusdcAbi,
+            functionName: 'setOperator',
+            args: [pool, Math.floor(Date.now() / 1000) + OPERATOR_SECONDS],
+          }),
+        )
       }
-      if (numbers.length === 0) return
 
-      setEntering(true)
-      setError(null)
-
-      try {
-        const cost = ticketCostUnits(numbers.length, multiplier)
-        let allowed = allowance ?? 0n
-
-        // One-time max approve so later bets are a single `enter` confirmation.
-        // Approving only `cost` forced approve+enter on every slip.
-        if (allowed < cost) {
-          const approveHash = await writeContractAsync({
-            address: AMOY_USDC,
-            abi: usdcAbi,
-            functionName: 'approve',
-            args: [pool, maxUint256],
-          })
-          await publicClient.waitForTransactionReceipt({ hash: approveHash })
-          const refreshed = await refetchAllowance()
-          allowed = refreshed.data ?? 0n
-          if (allowed < cost) {
-            throw new Error('USDC approve did not settle in time. Try again.')
-          }
-        }
-
-        const enterHash = await writeContractAsync({
+      steps.push(async () => {
+        const { encryptedValues, inputProof } = await encrypt({
+          contractAddress: pool,
+          userAddress: address,
+          values: [...tiles, multiplier].map((v) => ({ type: 'euint8' as const, value: BigInt(v) })),
+        })
+        const handles = encryptedValues.map((h) => h as Hex)
+        return writeContractAsync({
           address: pool,
           abi: poolAbi,
           functionName: 'enter',
-          args: [numbers.map((n) => n), multiplier],
+          args: [
+            [handles[0]!, handles[1]!, handles[2]!, handles[3]!, handles[4]!],
+            handles[5]!,
+            inputProof as Hex,
+          ],
         })
-        await publicClient.waitForTransactionReceipt({ hash: enterHash })
-        onSuccess?.()
-      } catch (err) {
-        setError(describeTxError(err))
-        throw err
-      } finally {
-        setEntering(false)
-      }
+      })
+
+      await tx.run('enter', steps)
+      onSuccess?.()
     },
-    [address, allowance, onSuccess, pool, publicClient, refetchAllowance, writeContractAsync],
+    [address, encrypt, onSuccess, pool, tx, writeContractAsync],
   )
 
   return {
     enterRound,
-    entering,
-    error,
+    entering: tx.busy === 'enter',
+    error: tx.error,
     canEnterOnChain: Boolean(pool && isConnected),
   }
 }

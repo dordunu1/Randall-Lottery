@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Background } from '@/components/Background'
 import { BuyBar, MultiplierStrip } from '@/components/BuyBar'
 import { ChipPreview } from '@/components/ChipPreview'
 import { Confetti } from '@/components/Confetti'
 import { DrawCinematic } from '@/components/DrawCinematic'
+import { DrawStage } from '@/components/DrawStage'
+import { isPoolLive } from '@/hooks/usePoolState'
 import { FloorRail, FloorTabs, MobileFloorDrawer } from '@/components/FloorTabs'
 import { Header } from '@/components/Header'
 import { NumberGrid } from '@/components/NumberGrid'
@@ -16,10 +18,7 @@ import { TableAudio } from '@/components/TableAudio'
 import { CasinoTable } from '@/components/CasinoTable'
 import { WalletModal } from '@/components/WalletModal'
 import { useLottery } from '@/context/LotteryContext'
-import { useEnterRound } from '@/hooks/useEnterRound'
-import { useTableOpen } from '@/hooks/useTableOpen'
-import { useWalletPortfolio } from '@/hooks/useWalletPortfolio'
-import { isChainConfigured } from '@/lib/chain'
+import { usePlaceSlip } from '@/hooks/usePlaceSlip'
 import { tableSound } from '@/lib/audio'
 import { formatUsdc } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -34,7 +33,7 @@ function App() {
       <Background />
       <TableAudio />
       <Header onOpenFloor={() => setFloorOpen(true)} />
-      <DrawCinematic />
+      {isPoolLive() ? <DrawStage /> : <DrawCinematic />}
       <Confetti active={reelPhase === 'revealed'} />
       <main className="safe-bottom w-full px-4 pt-6 pb-8 sm:px-6 sm:pt-10 lg:px-8 xl:px-12">
         <Jackpot />
@@ -76,38 +75,11 @@ function App() {
 }
 
 function MobileDock({ onNeedWallet }: { onNeedWallet: () => void }) {
-  const { selected, cost, multiplier, clear, showToast } = useLottery()
-  const { isConnected, walletUsdc, pendingClaim, claim, claiming, refetchAll, isHouse } =
-    useWalletPortfolio()
-  const tableOpen = useTableOpen()
-  const { enterRound, entering, error: enterError } = useEnterRound(() => {
-    clear()
-    void refetchAll()
-    showToast(`Entered round · ${formatUsdc(cost, 0)} USDC`)
-  })
+  const { selected, cost, multiplier } = useLottery()
+  const slip = usePlaceSlip(onNeedWallet)
+  const { claimable, pending, claimPlayer, claiming } = slip.wallet
   const tickets = selected.length * multiplier
-  const missing = !isConnected
-  const locked = !tableOpen
-  const canPlace = isConnected && selected.length > 0 && cost <= walletUsdc && !entering
-
-  useEffect(() => {
-    if (enterError) showToast(enterError)
-  }, [enterError, showToast])
-
-  const place = async () => {
-    tableSound.unlock()
-    if (missing) {
-      onNeedWallet()
-      return
-    }
-    if (!isChainConfigured() || locked) return
-    try {
-      tableSound.chip()
-      await enterRound(selected, multiplier)
-    } catch {
-      /* toast via enterError */
-    }
-  }
+  const showClaim = claimable && slip.locked
 
   return (
     <div
@@ -117,47 +89,37 @@ function MobileDock({ onNeedWallet }: { onNeedWallet: () => void }) {
       <div className="mx-auto flex max-w-lg items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs text-mute">
-            {selected.length === 0 ? 'Pick up to five chips' : `${tickets} chips`}
+            {slip.entered
+              ? 'Slip sealed this round'
+              : selected.length === 0
+                ? 'Pick up to five chips'
+                : `${tickets} encrypted tickets`}
           </p>
-          {pendingClaim > 0 && (
-            <p className="text-[10px] text-gold">
-              {isHouse
-                ? `House fees ${formatUsdc(pendingClaim)} waiting`
-                : `Claim ${formatUsdc(pendingClaim)} waiting`}
-            </p>
+          {claimable && (
+            <p className="text-[10px] text-gold">{`${formatUsdc(pending ?? 0)} cUSDC in your vault`}</p>
           )}
-          <p className="font-reel text-2xl leading-none">{formatUsdc(cost, 0)} USDC</p>
+          <p className="font-reel text-2xl leading-none">{formatUsdc(cost, 0)} cUSDC</p>
         </div>
-        {pendingClaim > 0 && locked ? (
+        {showClaim ? (
           <Button
             variant="gold"
             className="h-12 min-w-[44%] px-4"
             disabled={claiming}
             onClick={() => {
               tableSound.unlock()
-              claim()
+              void claimPlayer().catch(() => undefined)
             }}
           >
-            {claiming ? '…' : isHouse ? 'House' : 'Claim'}
+            {claiming ? '…' : 'Claim'}
           </Button>
         ) : (
           <Button
             variant="gold"
             className="h-12 min-w-[44%] px-4"
-            disabled={locked || entering || (isConnected && selected.length === 0)}
-            onClick={() => void place()}
+            disabled={slip.disabled}
+            onClick={() => void slip.place()}
           >
-            {entering
-              ? 'Confirm…'
-              : locked
-                ? 'Locked'
-                : missing
-                  ? 'Enter'
-                  : cost > walletUsdc
-                    ? 'Need USDC'
-                    : canPlace
-                      ? 'Place'
-                      : 'Select'}
+            {slip.label}
           </Button>
         )}
       </div>

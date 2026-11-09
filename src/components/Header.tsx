@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  ArrowLeftRight,
   ChartPie,
+  Coins,
+  Eye,
   Info,
   Menu,
   MoreHorizontal,
@@ -28,17 +29,24 @@ import { HowItWorks } from '@/components/HowItWorks'
 import { WalletModal } from '@/components/WalletModal'
 import { WalletPortfolio } from '@/components/WalletPortfolio'
 import { AnalyticsHeaderButton, AnalyticsModal } from '@/components/AnalyticsModal'
-import { BridgeHeaderButton, BridgeModal } from '@/components/BridgeModal'
+import { GetCusdcHeaderButton, GetCusdcModal } from '@/components/GetCusdcModal'
 import { RandallMark } from '@/components/RandallMark'
+import { navigate } from '@/lib/route'
+import { Decrypting } from '@/components/SealedValue'
 
 function Header({ onOpenFloor }: { onOpenFloor?: () => void }) {
   const pool = usePoolState()
   const { winningNumber } = useLottery()
-  const { pendingClaim, claim, claiming, isHouse } = useWalletPortfolio()
+  const { hasCredits, claimable, pending, pendingLoading, revealed, reveal, granting, claimPlayer, claiming } =
+    useWalletPortfolio()
+  const vaultSealed = hasCredits && !revealed
+  const claimLabel = `Claim ${formatUsdc(pending ?? 0, 2)} cUSDC`
+  const claim = () => void claimPlayer().catch(() => undefined)
+  const openVault = () => void reveal().catch(() => undefined)
   const remainingMs = usePoolClock(pool.endsAtMs, pool.phase)
   const [walletOpen, setWalletOpen] = useState(false)
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
-  const [bridgeOpen, setBridgeOpen] = useState(false)
+  const [getOpen, setGetOpen] = useState(false)
   const [howOpen, setHowOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [muted, setMuted] = useState(tableSound.muted)
@@ -95,15 +103,22 @@ function Header({ onOpenFloor }: { onOpenFloor?: () => void }) {
                 <Menu className="size-5" />
               </button>
             )}
-            <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full border border-brass/50 bg-gradient-to-b from-[#2a2118] to-[#120e0a] p-1.5 shadow-[0_0_18px_rgba(224,179,90,0.2)] sm:size-10">
-              <RandallMark className="h-full w-full" />
-            </div>
-            <div className="min-w-0 hidden sm:block">
-              <p className="font-display text-[15px] tracking-[0.42em] text-ink">RANDALL</p>
-              <p className="hidden text-[10px] tracking-[0.28em] text-mute uppercase md:block">
-                Private table · five numbers
-              </p>
-            </div>
+            <button
+              type="button"
+              aria-label="Randall home"
+              onClick={() => navigate('/')}
+              className="flex min-w-0 items-center gap-2 text-left sm:gap-3"
+            >
+              <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full border border-brass/50 bg-gradient-to-b from-[#2a2118] to-[#120e0a] p-1.5 shadow-[0_0_18px_rgba(224,179,90,0.2)] sm:size-10">
+                <RandallMark className="h-full w-full" />
+              </div>
+              <div className="min-w-0 hidden sm:block">
+                <p className="font-display text-[15px] tracking-[0.42em] text-ink">RANDALL</p>
+                <p className="hidden text-[10px] tracking-[0.28em] text-mute uppercase md:block">
+                  Encrypted number lottery
+                </p>
+              </div>
+            </button>
           </div>
 
           {/* Center: live clock; desktop also shows round / claim / tools */}
@@ -118,7 +133,24 @@ function Header({ onOpenFloor }: { onOpenFloor?: () => void }) {
               {live && <span className="live-dot size-1.5 rounded-full bg-ruby" />}
               {statusLabel}
             </Badge>
-            {pendingClaim > 0 && (
+            {(vaultSealed || pendingLoading) && (
+              <button
+                type="button"
+                title="Decrypt your encrypted winnings vault"
+                disabled={granting || pendingLoading}
+                onClick={openVault}
+                className="hidden h-8 items-center gap-2 rounded-full border border-brass/40 bg-black/30 px-3 text-xs text-ink/90 hover:border-gold/50 disabled:cursor-wait lg:inline-flex"
+              >
+                <Eye className="size-3.5 text-gold" />
+                <span className="tracking-wide">Vault</span>
+                {pendingLoading || granting ? (
+                  <Decrypting length={4} className="text-[11px]" />
+                ) : (
+                  <span className="font-mono text-mute">••••</span>
+                )}
+              </button>
+            )}
+            {claimable && (
               <Button
                 size="sm"
                 variant="gold"
@@ -129,15 +161,11 @@ function Header({ onOpenFloor }: { onOpenFloor?: () => void }) {
                   claim()
                 }}
               >
-                {claiming
-                  ? 'Claiming…'
-                  : isHouse
-                    ? `House ${formatUsdc(pendingClaim, 2)}`
-                    : `Claim ${formatUsdc(pendingClaim, 2)}`}
+                {claiming ? 'Claiming…' : claimLabel}
               </Button>
             )}
             <span className="hidden md:inline-flex md:ml-1 gap-2">
-              <BridgeHeaderButton onClick={() => setBridgeOpen(true)} />
+              <GetCusdcHeaderButton onClick={() => setGetOpen(true)} />
               <AnalyticsHeaderButton onClick={() => setAnalyticsOpen(true)} />
             </span>
             <HowItWorks
@@ -190,16 +218,18 @@ function Header({ onOpenFloor }: { onOpenFloor?: () => void }) {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col p-2">
-            {pendingClaim > 0 && (
+            {vaultSealed && (
+              <MobileMenuRow
+                icon={<Eye className="size-4" />}
+                label={granting ? 'Sign the decrypt permit…' : 'Open encrypted vault'}
+                disabled={granting}
+                onClick={openVault}
+              />
+            )}
+            {claimable && (
               <MobileMenuRow
                 icon={<Wallet className="size-4" />}
-                label={
-                  claiming
-                    ? 'Claiming…'
-                    : isHouse
-                      ? `Claim house fees · ${formatUsdc(pendingClaim, 2)}`
-                      : `Claim ${formatUsdc(pendingClaim, 2)} USDC`
-                }
+                label={claiming ? 'Claiming…' : claimLabel}
                 disabled={claiming}
                 accent
                 onClick={() => {
@@ -210,11 +240,11 @@ function Header({ onOpenFloor }: { onOpenFloor?: () => void }) {
               />
             )}
             <MobileMenuRow
-              icon={<ArrowLeftRight className="size-4" />}
-              label="Bridge USDC"
+              icon={<Coins className="size-4" />}
+              label="Get cUSDC"
               onClick={() => {
                 setMoreOpen(false)
-                setBridgeOpen(true)
+                setGetOpen(true)
               }}
             />
             <MobileMenuRow
@@ -243,7 +273,7 @@ function Header({ onOpenFloor }: { onOpenFloor?: () => void }) {
       </Dialog>
 
       <WalletModal open={walletOpen} onOpenChange={setWalletOpen} />
-      <BridgeModal open={bridgeOpen} onOpenChange={setBridgeOpen} />
+      <GetCusdcModal open={getOpen} onOpenChange={setGetOpen} />
       <AnalyticsModal open={analyticsOpen} onOpenChange={setAnalyticsOpen} />
       <Toast />
     </>

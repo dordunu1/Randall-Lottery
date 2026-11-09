@@ -1,37 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useReadContract } from 'wagmi'
-import { formatUnits } from 'viem'
-import { CONTRACT_ADDRESS, isChainConfigured, poolAbi } from '@/lib/chain'
-import { ROUND_SECONDS, USDC_DECIMALS } from '@/lib/config'
+import { isChainConfigured, poolAbi, poolAddress } from '@/lib/chain'
+import { ROUND_SECONDS } from '@/lib/config'
 import type { Phase } from '@/lib/game'
 import {
   getKeeperBoardSnapshot,
   isKeeperConfigured,
   subscribeKeeperBoard,
+  type ChainStatus,
   type KeeperBoardResponse,
 } from '@/hooks/keeperBoardPoll'
 
-export type PoolStatus = 'open' | 'drawing' | 'settled' | 'idle'
+export type PoolStatus = ChainStatus | 'idle'
 
-export type RecentBall = {
-  round: number
-  winningNumber: number
-  prize: number
-  houseCut?: number
-  rollover: boolean
-  winnerCount?: number
-  winners?: { address: string; label: string; seats: number }[]
-}
-
-export type EntryRecord = {
-  roundId: number
-  player: string
-  label: string
-  numbers: number[]
-  multiplier: number
-  tickets: number
-  cost: number
-}
+export type RecentBall = NonNullable<KeeperBoardResponse['recentBalls']>[number]
+export type EntryRecord = NonNullable<KeeperBoardResponse['recentEntries']>[number]
 
 export type PoolState = {
   live: boolean
@@ -41,38 +24,38 @@ export type PoolState = {
   roundId: number | null
   endsAtMs: number | null
   status: PoolStatus
-  pot: number
-  ticketCount: number
   playerCount: number
-  soloPlayer: `0x${string}` | null
+  /** Public entrant addresses for the current round (lowercase). */
+  players: string[]
+  soloPlayer: string | null
+  /** Slips processed in the current scoring / crediting pass. */
+  cursor: number
+  /** Current round's ball once publicly decrypted (0 = not yet). */
+  winningNumber: number
+  /** Current round's published H (0 = not yet / none). */
+  winningTickets: number
   phase: Phase | 'waiting'
   recentBalls: RecentBall[]
   recentEntries: EntryRecord[]
+  volume: KeeperBoardResponse['volume']
 }
 
 const POLL_MS = 2000
+const STATUSES: ChainStatus[] = ['open', 'drawing', 'scoring', 'splitting', 'crediting', 'settled']
 
-function keeperStatusToPhase(status: KeeperBoardResponse['status']): Phase | 'waiting' {
+function statusToPhase(status: ChainStatus | undefined): Phase | 'waiting' {
   switch (status) {
     case 'open':
       return 'open'
     case 'drawing':
+    case 'scoring':
+    case 'splitting':
+    case 'crediting':
       return 'drawing'
     case 'settled':
       return 'revealed'
     default:
       return 'waiting'
-  }
-}
-
-function chainStatusToPhase(status: number): Phase | 'waiting' {
-  switch (status) {
-    case 0:
-      return 'open'
-    case 1:
-      return 'drawing'
-    default:
-      return 'revealed'
   }
 }
 
@@ -82,9 +65,7 @@ export function isPoolLive() {
 
 export function usePoolState(): PoolState {
   const keeperConfigured = isKeeperConfigured()
-  const chainConfigured = isChainConfigured()
-  const pool = chainConfigured ? (CONTRACT_ADDRESS as `0x${string}`) : undefined
-
+  const pool = poolAddress()
   const [keeperSnap, setKeeperSnap] = useState(getKeeperBoardSnapshot)
 
   useEffect(() => {
@@ -95,18 +76,13 @@ export function usePoolState(): PoolState {
     return subscribeKeeperBoard(() => setKeeperSnap(getKeeperBoardSnapshot()))
   }, [keeperConfigured])
 
-  const keeperData = keeperSnap.data
-  const keeperLoading = keeperSnap.loading
-  const keeperError = keeperSnap.error
+  const chainFallback = Boolean(pool) && !keeperConfigured
 
   const { data: roundIdRaw, isLoading: roundIdLoading } = useReadContract({
     address: pool,
     abi: poolAbi,
     functionName: 'currentRoundId',
-    query: {
-      enabled: Boolean(pool),
-      refetchInterval: POLL_MS,
-    },
+    query: { enabled: Boolean(pool), refetchInterval: POLL_MS },
   })
 
   const { data: roundRaw, isLoading: roundLoading } = useReadContract({
@@ -114,10 +90,15 @@ export function usePoolState(): PoolState {
     abi: poolAbi,
     functionName: 'getRound',
     args: roundIdRaw != null ? [roundIdRaw] : undefined,
-    query: {
-      enabled: Boolean(pool && roundIdRaw != null),
-      refetchInterval: POLL_MS,
-    },
+    query: { enabled: chainFallback && roundIdRaw != null, refetchInterval: POLL_MS },
+  })
+
+  const { data: playersRaw } = useReadContract({
+    address: pool,
+    abi: poolAbi,
+    functionName: 'playersOf',
+    args: roundIdRaw != null ? [roundIdRaw] : undefined,
+    query: { enabled: chainFallback && roundIdRaw != null, refetchInterval: POLL_MS },
   })
 
   if (!isPoolLive()) {
@@ -129,80 +110,64 @@ export function usePoolState(): PoolState {
       roundId: null,
       endsAtMs: null,
       status: 'idle',
-      pot: 0,
-      ticketCount: 0,
       playerCount: 0,
+      players: [],
       soloPlayer: null,
+      cursor: 0,
+      winningNumber: 0,
+      winningTickets: 0,
       phase: 'waiting',
       recentBalls: [],
       recentEntries: [],
+      volume: null,
     }
   }
 
-  const chainRound = roundRaw ?? null
-  const chainEndsAt = chainRound?.[0]
-  const chainStatus = chainRound?.[1]
-  const chainPotRaw = chainRound?.[3]
-  const chainTicketCount = chainRound?.[6]
-  const chainPlayerCount = chainRound?.[8]
-  const chainSoloPlayer = chainRound?.[9] as `0x${string}` | undefined
-
+  const keeper = keeperSnap.data
   if (keeperConfigured) {
-    const status =
-      keeperData?.status ?? (chainStatus === 0 ? 'open' : chainStatus === 1 ? 'drawing' : 'settled')
-    const phase = keeperData
-      ? keeperStatusToPhase(keeperData.status)
-      : chainStatus != null
-        ? chainStatusToPhase(Number(chainStatus))
-        : 'waiting'
-    const potFromChain = chainPotRaw != null ? Number(formatUnits(chainPotRaw, USDC_DECIMALS)) : 0
+    const players = keeper?.board.map((p) => p.owner.toLowerCase()) ?? []
     return {
       live: true,
       source: 'keeper',
-      loading: keeperLoading && keeperData == null,
-      error: keeperError,
-      roundId: keeperData?.roundId ?? (roundIdRaw != null ? Number(roundIdRaw) : null),
-      endsAtMs: keeperData
-        ? keeperData.endsAt * 1000
-        : chainEndsAt != null
-          ? Number(chainEndsAt) * 1000
-          : null,
-      status,
-      pot: keeperData?.pot ?? potFromChain,
-      ticketCount: keeperData?.ticketCount ?? (chainTicketCount != null ? Number(chainTicketCount) : 0),
-      playerCount:
-        keeperData?.playerCount ?? (chainPlayerCount != null ? Number(chainPlayerCount) : 0),
-      soloPlayer:
-        chainSoloPlayer && chainSoloPlayer !== '0x0000000000000000000000000000000000000000'
-          ? chainSoloPlayer
-          : null,
-      phase,
-      recentBalls: keeperData?.recentBalls ?? [],
-      recentEntries: keeperData?.recentEntries ?? [],
+      loading: keeperSnap.loading && keeper == null,
+      error: keeperSnap.error,
+      roundId: keeper?.roundId ?? (roundIdRaw != null ? Number(roundIdRaw) : null),
+      endsAtMs: keeper ? keeper.endsAt * 1000 : null,
+      status: keeper?.status ?? 'idle',
+      playerCount: keeper?.playerCount ?? 0,
+      players,
+      soloPlayer: keeper?.playerCount === 1 ? (players[0] ?? null) : null,
+      cursor: keeper?.cursor ?? 0,
+      winningNumber: keeper?.winningNumber ?? 0,
+      winningTickets: keeper?.winningTickets ?? 0,
+      phase: statusToPhase(keeper?.status),
+      recentBalls: keeper?.recentBalls ?? [],
+      recentEntries: keeper?.recentEntries ?? [],
+      volume: keeper?.volume ?? null,
     }
   }
 
-  const loading = roundIdLoading || roundLoading
-  const pot = chainPotRaw != null ? Number(formatUnits(chainPotRaw, USDC_DECIMALS)) : 0
-
+  const status = roundRaw ? STATUSES[Number(roundRaw[1])] : undefined
+  const players = (playersRaw ?? []).map((p) => p.toLowerCase())
+  const playerCount = roundRaw ? Number(roundRaw[4]) : 0
   return {
     live: true,
     source: 'chain',
-    loading,
+    loading: roundIdLoading || roundLoading,
     error: null,
     roundId: roundIdRaw != null ? Number(roundIdRaw) : null,
-    endsAtMs: chainEndsAt != null ? Number(chainEndsAt) * 1000 : null,
-    status: chainStatus === 0 ? 'open' : chainStatus === 1 ? 'drawing' : 'settled',
-    pot,
-    ticketCount: chainTicketCount != null ? Number(chainTicketCount) : 0,
-    playerCount: chainPlayerCount != null ? Number(chainPlayerCount) : 0,
-    soloPlayer:
-      chainSoloPlayer && chainSoloPlayer !== '0x0000000000000000000000000000000000000000'
-        ? chainSoloPlayer
-        : null,
-    phase: chainStatus != null ? chainStatusToPhase(Number(chainStatus)) : 'waiting',
+    endsAtMs: roundRaw ? Number(roundRaw[0]) * 1000 : null,
+    status: status ?? 'idle',
+    playerCount,
+    players,
+    soloPlayer: playerCount === 1 ? (players[0] ?? null) : null,
+    cursor: roundRaw ? Number(roundRaw[5]) : 0,
+    winningNumber: roundRaw ? Number(roundRaw[2]) : 0,
+    winningTickets: roundRaw ? Number(roundRaw[3]) : 0,
+    phase: statusToPhase(status),
     recentBalls: [],
     recentEntries: [],
+    volume: null,
   }
 }
 

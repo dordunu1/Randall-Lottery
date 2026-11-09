@@ -1,0 +1,15 @@
+{
+  "chainId": 11155111,
+  "network": "sepolia",
+  "contract": "Randall",
+  "currency": "cUSDC",
+  "ticketPrice": "1",
+  "deployer": "0xcC25AcC8120046A3a89431558ab4E6fAE935EcF1",
+  "randall": "0x2237502935C319D5b73E6BdCF8dB025Aa0Da6eA4",
+  "cusdc": "0x7c5BF43B851c1dff1a4feE8dB225b87f2C223639",
+  "house": "0xcC25AcC8120046A3a89431558ab4E6fAE935EcF1",
+  "roundDuration": 300,
+  "deployBlock": 12099354,
+  "deployedAt": "2026-11-09T18:39:25.941Z",
+  "transactionHash": "0x8c1d71bf6da09c1e0644ff887acc489781683828b20099173e5089a270497770"
+}

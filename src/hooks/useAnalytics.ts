@@ -1,72 +1,35 @@
 import { useEffect, useState } from 'react'
 import { KEEPER_API_URL } from '@/lib/config'
 
+/** Keeper `/api/analytics` — public aggregates only; stakes, pots and winners stay encrypted. */
 export type AnalyticsSnapshot = {
   updatedAt: string
-  round: {
-    id: number
-    status: string
-    pot: number
-    deposited: number
-    tickets: number
-    players: number
-    endsAt: number
-  }
+  round: { id: number; status: string; players: number; endsAt: number }
   lifetime: {
-    volume: number
-    houseFeesAllTime: number
-    houseFeesWindow: number
-    housePending: number
-    houseWithdrawn: number
-    houseClaimedEstimate: number
-    /** @deprecated prefer houseFeesAllTime — kept for older keepers */
-    houseFeesAccrued?: number
-    prizesPaid: number
     draws: number
     rollovers: number
+    winningTickets: number
     uniquePlayers: number
     entries: number
+    /** Last volume the house made publicly decryptable (cUSDC); null until revealed. */
+    volume: number | null
+    volumeRound: number | null
   }
-  numberHeat: { number: number; seats: number }[]
+  ballFrequency: { number: number; hits: number }[]
   roundSeries: {
     round: number
     winningNumber: number
-    prize: number
-    houseCut: number
+    winningTickets: number
+    players: number
     rollover: boolean
-    winnerCount: number
   }[]
-  topPlayers: { address: string; label: string; tickets: number; stake: number; entries: number }[]
+  activeWallets: { address: string; label: string; entries: number }[]
 }
 
 const POLL_MS = 8000
 
 function isKeeperConfigured() {
   return /^https?:\/\/.+/.test(KEEPER_API_URL)
-}
-
-function normalizeAnalytics(json: AnalyticsSnapshot): AnalyticsSnapshot {
-  const pending = json.lifetime.housePending ?? 0
-  const allTime =
-    json.lifetime.houseFeesAllTime ??
-    json.lifetime.houseFeesAccrued ??
-    json.lifetime.houseFeesWindow ??
-    0
-  const withdrawn =
-    json.lifetime.houseWithdrawn ??
-    json.lifetime.houseClaimedEstimate ??
-    Math.max(0, Math.round((allTime - pending) * 1e6) / 1e6)
-  return {
-    ...json,
-    lifetime: {
-      ...json.lifetime,
-      houseFeesAllTime: allTime,
-      houseFeesWindow: json.lifetime.houseFeesWindow ?? json.lifetime.houseFeesAccrued ?? 0,
-      housePending: pending,
-      houseWithdrawn: withdrawn,
-      houseClaimedEstimate: withdrawn,
-    },
-  }
 }
 
 export function useAnalytics(enabled: boolean) {
@@ -92,7 +55,7 @@ export function useAnalytics(enabled: boolean) {
         if (!res.ok) throw new Error(`Analytics ${res.status}`)
         const json = (await res.json()) as AnalyticsSnapshot
         if (cancelled) return
-        setData(normalizeAnalytics(json))
+        setData(json)
         setError(null)
       } catch (err) {
         if (cancelled) return

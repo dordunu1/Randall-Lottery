@@ -53,6 +53,8 @@ type State = {
   flashNumber: number | null
   winningNumber: number | null
   ciphertext: string | null
+  /** Live round whose ball is spinning / on the payline. */
+  drawRound: number | null
   drawNonce: number
   history: RoundResult[]
   activity: Activity[]
@@ -76,11 +78,12 @@ type Action =
   | { type: 'disconnect' }
   | { type: 'buy' }
   | { type: 'lock' }
-  | { type: 'startDraw'; winningNumber: number; ciphertext: string }
+  | { type: 'startDraw'; winningNumber: number; ciphertext: string; round?: number }
   | {
       type: 'reveal'
-      chain?: { round: number; rollover: boolean; prize: number }
+      chain?: { round: number; winningTickets: number | null }
     }
+  | { type: 'settleBall'; round: number; winningTickets: number }
   | { type: 'claim' }
   | { type: 'nextRound' }
   | { type: 'syncOpen'; round: number; endsAt: number }
@@ -139,6 +142,7 @@ function initialState(): State {
     flashNumber: null,
     winningNumber: null,
     ciphertext: null,
+    drawRound: null,
     drawNonce: 0,
     history: [],
     activity: [
@@ -252,29 +256,33 @@ function reducer(state: State, action: Action): State {
         phase: 'drawing',
         winningNumber: action.winningNumber,
         ciphertext: action.ciphertext,
+        drawRound: action.round ?? state.round,
         drawNonce: state.drawNonce + 1,
         activity: pushActivity(state.activity, {
           kind: 'draw',
-          text: 'Zama FHE sampled encrypted entropy. Public decrypt is next.',
+          text: action.round
+            ? 'KMS-signed public decryption verified on-chain. The wheel is landing.'
+            : 'Zama FHE sampled encrypted entropy. Public decrypt is next.',
         }),
       }
     case 'reveal': {
       if (state.winningNumber == null) return state
 
       if (action.chain) {
+        const h = action.chain.winningTickets
         const result: RoundResult = {
           round: action.chain.round,
           winningNumber: state.winningNumber,
-          pot: action.chain.prize,
-          prize: action.chain.prize,
+          pot: 0,
+          prize: 0,
           houseCut: 0,
-          winnerTickets: action.chain.rollover ? 0 : 1,
+          winnerTickets: h ?? 0,
           youWon: 0,
-          rollover: action.chain.rollover,
+          rollover: h === 0,
+          settled: h != null,
         }
         return {
           ...state,
-          round: action.chain.round,
           phase: 'revealed',
           lastPayout: 0,
           history: [result, ...state.history.filter((h) => h.round !== action.chain!.round)].slice(
@@ -283,13 +291,12 @@ function reducer(state: State, action: Action): State {
           ),
           activity: pushActivity(state.activity, {
             kind: 'draw',
-            text: action.chain.rollover
-              ? `No seats on ${state.winningNumber}. Pot rolls over.`
-              : `Number ${state.winningNumber} hits. Winners credited on-chain — claim from your wallet.`,
+            text:
+              h == null
+                ? `Ball ${state.winningNumber}. Scoring sealed slips under FHE…`
+                : ballText(state.winningNumber, h),
           }),
-          toast: action.chain.rollover
-            ? `Ball ${state.winningNumber} — rollover`
-            : `Ball ${state.winningNumber}`,
+          toast: `Ball ${state.winningNumber}`,
         }
       }
 
@@ -329,10 +336,21 @@ function reducer(state: State, action: Action): State {
               : 'Draw complete',
       }
     }
-    case 'syncOpen': {
-      if (state.phase === 'drawing' || state.phase === 'revealed' || state.phase === 'locking') {
-        if (state.phase !== 'revealed') return state
+    case 'settleBall': {
+      const row = state.history.find((h) => h.round === action.round)
+      if (!row || row.settled) return state
+      const h = action.winningTickets
+      return {
+        ...state,
+        history: state.history.map((r) =>
+          r.round === action.round ? { ...r, winnerTickets: h, rollover: h === 0, settled: true } : r,
+        ),
+        activity: pushActivity(state.activity, { kind: 'draw', text: ballText(row.winningNumber, h) }),
+        toast: h === 0 ? `Ball ${row.winningNumber} — rollover` : `${h} winning ticket${h === 1 ? '' : 's'} on ${row.winningNumber}`,
       }
+    }
+    case 'syncOpen': {
+      if (state.phase === 'drawing') return state
       return {
         ...state,
         round: action.round,
@@ -343,6 +361,7 @@ function reducer(state: State, action: Action): State {
         flashNumber: null,
         winningNumber: null,
         ciphertext: null,
+        drawRound: null,
         lastPayout: 0,
         now: Date.now(),
       }
@@ -396,6 +415,12 @@ function reducer(state: State, action: Action): State {
   }
 }
 
+function ballText(winningNumber: number, winningTickets: number) {
+  return winningTickets === 0
+    ? `No sealed tickets on ${winningNumber}. Encrypted pot rolls over.`
+    : `Number ${winningNumber} hit ${winningTickets} sealed ticket${winningTickets === 1 ? '' : 's'}. Winners stay encrypted — decrypt your wallet to check.`
+}
+
 function formatList(numbers: number[]) {
   if (numbers.length <= 4) return numbers.map((n) => `#${n}`).join(' · ')
   return `${numbers.length} numbers`
@@ -427,12 +452,20 @@ export function LotteryProvider({ children }: { children: ReactNode }) {
   const live = pool.live
   const animatedRoundRef = useRef(0)
   const seededBallsRef = useRef(false)
-  const pendingBallRef = useRef<{
-    round: number
-    winningNumber: number
-    prize: number
-    rollover: boolean
-  } | null>(null)
+
+  /** H for a live round once the chain has published it, else null (still scoring). */
+  const knownTickets = useCallback(
+    (round: number | null): number | null => {
+      if (round == null) return null
+      const ball = pool.recentBalls.find((b) => b.round === round)
+      if (ball) return ball.winningTickets
+      if (pool.roundId === round && (pool.status === 'splitting' || pool.status === 'crediting')) {
+        return pool.winningTickets
+      }
+      return null
+    },
+    [pool.recentBalls, pool.roundId, pool.status, pool.winningTickets],
+  )
 
   // Demo / offline table only — never invent a winner when the pool is live.
   useEffect(() => {
@@ -468,72 +501,99 @@ export function LotteryProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(t)
   }, [live, state.phase, state.round, state.lastPayout])
 
-  // Live pool: keep the open-round clock in sync with chain / keeper.
+  /*
+   * Live round, as the player sees it:
+   *   open ──clock hits 0 (2+ players)──► locking  (reel rolls while draw() + public decrypt run)
+   *        ──ball publicly decrypted────► drawing  (reel decelerates onto the ball)
+   *        ──spin done──────────────────► revealed (ball holds while slips are scored / credited)
+   *        ──next round open + hold─────► open
+   */
+
+  // Ball first: a round whose ball is already public must spin, not re-open.
   useEffect(() => {
     if (!live || pool.loading) return
-    if (pool.status !== 'open' || pool.roundId == null || pool.endsAtMs == null) return
-    if (state.phase === 'drawing' || state.phase === 'locking' || state.phase === 'revealed') return
-    if (state.phase === 'open' && state.round === pool.roundId) return
-    dispatch({ type: 'syncOpen', round: pool.roundId, endsAt: pool.endsAtMs })
-  }, [live, pool.loading, pool.status, pool.roundId, pool.endsAtMs, state.phase, state.round])
-
-  // Live pool: freeze the reel while draw() is in flight.
-  useEffect(() => {
-    if (!live) return
-    if (pool.status !== 'drawing') return
-    if (state.phase !== 'open' && state.phase !== 'waiting') return
-    dispatch({ type: 'lock' })
-  }, [live, pool.status, state.phase])
-
-  // Live pool: when /api/board reports a NEW settle (not history loaded on refresh), fire the wheel.
-  useEffect(() => {
-    if (!live) return
-    // Wait for first keeper snapshot so we don't replay old balls after a page reload.
-    if (pool.loading) return
-
     const balls = pool.recentBalls
     if (!seededBallsRef.current) {
       seededBallsRef.current = true
-      animatedRoundRef.current = balls[0]?.round ?? (pool.roundId != null ? Math.max(0, pool.roundId - 1) : 0)
-      return
+      // Don't replay history after a reload; a round still mid-pipeline does animate.
+      animatedRoundRef.current = balls[0]?.round ?? 0
     }
-    const latest = balls[0]
-    if (!latest || latest.round <= animatedRoundRef.current) return
-    animatedRoundRef.current = latest.round
-    pendingBallRef.current = latest
+    let target: { round: number; number: number } | null = null
+    if (
+      pool.roundId != null &&
+      pool.winningNumber > 0 &&
+      (pool.status === 'scoring' || pool.status === 'splitting' || pool.status === 'crediting')
+    ) {
+      target = { round: pool.roundId, number: pool.winningNumber }
+    } else if (balls[0]) {
+      target = { round: balls[0].round, number: balls[0].winningNumber }
+    }
+    if (!target || target.round <= animatedRoundRef.current) return
+    animatedRoundRef.current = target.round
     dispatch({
       type: 'startDraw',
-      winningNumber: latest.winningNumber,
-      ciphertext: `onchain-round-${latest.round}`,
+      winningNumber: target.number,
+      ciphertext: `round-${target.round}`,
+      round: target.round,
     })
-  }, [live, pool.loading, pool.recentBalls, pool.roundId])
+  }, [live, pool.loading, pool.recentBalls, pool.roundId, pool.status, pool.winningNumber])
 
-  // Live pool: finish the spin, then hold the winner on the payline.
+  // Clock hits zero with a real draw coming → start rolling right away, before any tx lands.
+  useEffect(() => {
+    if (!live || pool.loading) return
+    if (state.phase !== 'open' && state.phase !== 'waiting') return
+    if (pool.roundId == null || pool.roundId !== state.round) return
+    if (pool.phase === 'drawing' && pool.roundId > animatedRoundRef.current) {
+      dispatch({ type: 'lock' })
+      return
+    }
+    if (pool.status !== 'open' || pool.playerCount < 2 || pool.endsAtMs == null) return
+    const wait = Math.max(0, pool.endsAtMs - Date.now())
+    const t = window.setTimeout(() => dispatch({ type: 'lock' }), wait)
+    return () => window.clearTimeout(t)
+  }, [live, pool.loading, pool.phase, pool.status, pool.roundId, pool.playerCount, pool.endsAtMs, state.phase, state.round])
+
+  // Keep the open-round clock in sync; also recovers a lock whose round closed without a draw.
+  useEffect(() => {
+    if (!live || pool.loading) return
+    if (pool.status !== 'open' || pool.roundId == null || pool.endsAtMs == null) return
+    if (state.phase === 'drawing' || state.phase === 'revealed') return
+    if (state.phase === 'locking' && pool.roundId === state.round) return
+    if (state.phase === 'open' && state.round === pool.roundId && state.roundEndsAt === pool.endsAtMs) return
+    dispatch({ type: 'syncOpen', round: pool.roundId, endsAt: pool.endsAtMs })
+  }, [live, pool.loading, pool.status, pool.roundId, pool.endsAtMs, state.phase, state.round, state.roundEndsAt])
+
+  // Finish the deceleration, then hold the ball on the payline.
   useEffect(() => {
     if (!live) return
-    if (state.phase !== 'drawing') return
-    const ball = pendingBallRef.current
+    if (state.phase !== 'drawing' || state.drawRound == null) return
+    const round = state.drawRound
     const t = window.setTimeout(() => {
-      dispatch({
-        type: 'reveal',
-        chain: ball
-          ? { round: ball.round, rollover: ball.rollover, prize: ball.prize }
-          : undefined,
-      })
+      dispatch({ type: 'reveal', chain: { round, winningTickets: knownTickets(round) } })
     }, DRAW_SPIN_MS)
     return () => window.clearTimeout(t)
-  }, [live, state.phase, state.drawNonce])
+    // knownTickets is read at fire time on purpose; re-arming on every poll would stall the spin.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, state.phase, state.drawNonce, state.drawRound])
 
+  // H gets published after the ball → patch the result once scoring finishes.
   useEffect(() => {
-    if (!live) return
-    if (state.phase !== 'revealed') return
-    const t = window.setTimeout(() => {
-      if (pool.roundId != null && pool.endsAtMs != null) {
-        dispatch({ type: 'syncOpen', round: pool.roundId, endsAt: pool.endsAtMs })
-      }
-    }, RESULT_HOLD_MS)
+    if (!live || state.phase !== 'revealed' || state.drawRound == null) return
+    const h = knownTickets(state.drawRound)
+    if (h == null) return
+    dispatch({ type: 'settleBall', round: state.drawRound, winningTickets: h })
+  }, [live, state.phase, state.drawRound, knownTickets])
+
+  // Next round is open on-chain → let the result breathe, then re-open the table.
+  useEffect(() => {
+    if (!live || state.phase !== 'revealed') return
+    if (pool.status !== 'open' || pool.roundId == null || pool.endsAtMs == null) return
+    if (state.drawRound != null && pool.roundId <= state.drawRound) return
+    const round = pool.roundId
+    const endsAt = pool.endsAtMs
+    const t = window.setTimeout(() => dispatch({ type: 'syncOpen', round, endsAt }), RESULT_HOLD_MS)
     return () => window.clearTimeout(t)
-  }, [live, state.phase, state.round, pool.roundId, pool.endsAtMs])
+  }, [live, state.phase, state.drawRound, pool.status, pool.roundId, pool.endsAtMs])
 
   useEffect(() => {
     if (!state.toast) return

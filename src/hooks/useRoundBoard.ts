@@ -16,32 +16,25 @@ export function useRoundBoard() {
   useEffect(() => subscribeKeeperBoard(() => setSnap(getKeeperBoardSnapshot())), [])
 
   const youLower = address?.toLowerCase()
-  const boardData = snap.data?.board ?? []
+  const rows = snap.data?.board ?? pool.players.map((owner) => ({ owner, label: short(owner) }))
 
-  const board: BoardRow[] = boardData
-    .map((row) => ({
-      rank: 0,
-      owner: row.owner,
-      label: row.owner.toLowerCase() === youLower ? 'YOU' : row.label,
-      tickets: row.tickets,
-      stake: row.stake,
-      numbers: row.numbers,
-      you: row.owner.toLowerCase() === youLower,
-    }))
-    .sort((a, b) => {
-      if (b.tickets !== a.tickets) return b.tickets - a.tickets
-      if (b.stake !== a.stake) return b.stake - a.stake
-      if (a.you !== b.you) return a.you ? -1 : 1
-      return a.label.localeCompare(b.label)
+  const board: BoardRow[] = rows
+    .map((row) => {
+      const you = row.owner.toLowerCase() === youLower
+      return { rank: 0, owner: row.owner.toLowerCase(), label: you ? 'YOU' : row.label, you }
     })
+    .sort((a, b) => (a.you !== b.you ? (a.you ? -1 : 1) : 0))
     .map((row, i) => ({ ...row, rank: i + 1 }))
 
   return {
-    configured: isKeeperConfigured(),
-    // Don't block board UI on chain round reads — show keeper data immediately.
+    configured: isKeeperConfigured() || pool.source === 'chain',
     loading: snap.loading && board.length === 0,
     error: snap.error ?? pool.error,
     board,
     roundId: pool.roundId ?? snap.data?.roundId ?? null,
   }
+}
+
+function short(address: string) {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`
 }

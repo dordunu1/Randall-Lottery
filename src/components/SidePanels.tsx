@@ -1,80 +1,219 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo } from 'react'
 import { useAccount } from 'wagmi'
+import { ExternalLink, Eye, Lock } from 'lucide-react'
 import { formatUsdc } from '@/lib/utils'
+import { SEPOLIA } from '@/lib/config'
 import { useLottery } from '@/context/LotteryContext'
 import { usePoolState, type RecentBall } from '@/hooks/usePoolState'
 import { useWalletPortfolio } from '@/hooks/useWalletPortfolio'
+import { useMySlip } from '@/hooks/useMySlip'
+import { ticketsOn, useMySlips, type PastSlip } from '@/hooks/useMySlips'
+import { SealedValue } from '@/components/SealedValue'
 
-function SeatChip({ n }: { n: number }) {
+function SeatChip({ n, hit }: { n: number; hit?: boolean }) {
   return (
-    <span className="inline-grid size-6 place-items-center rounded-full border border-brass/35 bg-[#120e0a]/80 font-reel text-[11px] leading-none text-gold">
+    <span
+      className={`inline-grid size-6 place-items-center rounded-full border font-reel text-[11px] leading-none ${
+        hit
+          ? 'border-gold bg-gold text-[#120e0a] shadow-[0_0_10px_rgba(224,179,90,0.55)]'
+          : 'border-brass/35 bg-[#120e0a]/80 text-gold'
+      }`}
+    >
       {n}
     </span>
   )
 }
 
-/** Slip = your entry history from the keeper (not a duplicate of the live chip tray). */
-function SlipHistory({ fill }: { fill?: boolean }) {
-  const { address, isConnected } = useAccount()
-  const pool = usePoolState()
-  const { pendingClaim, claim, claiming, isHouse } = useWalletPortfolio()
-  const you = address?.toLowerCase()
+function SealedChips({ count = 3, decrypting }: { count?: number; decrypting?: boolean }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, i) => (
+        <span
+          key={i}
+          className={`inline-grid size-6 place-items-center rounded-full border border-brass/35 bg-[#120e0a]/80 text-gold/70 ${
+            decrypting ? 'animate-pulse' : ''
+          }`}
+          style={decrypting ? { animationDelay: `${i * 150}ms` } : undefined}
+        >
+          <Lock className="size-3" />
+        </span>
+      ))}
+    </>
+  )
+}
 
-  const mine = useMemo(() => {
-    if (!you) return []
-    return pool.recentEntries.filter((e) => e.player === you)
-  }, [pool.recentEntries, you])
+/** Picks for one slip, with the drawn ball lit up. */
+function SlipChips({ slip, ball, decrypting }: { slip: PastSlip; ball?: number; decrypting?: boolean }) {
+  if (!slip.tiles) return <SealedChips decrypting={decrypting} />
+  return (
+    <>
+      {slip.tiles.map((n) => (
+        <SeatChip key={n} n={n} hit={ball != null && n === ball} />
+      ))}
+    </>
+  )
+}
+
+function slipOutcome(slip: PastSlip, ball: RecentBall | undefined, currentRound: number | null) {
+  if (!slip.tiles) return null
+  if (slip.void) return { text: 'Void — not funded', tone: 'text-ruby' }
+  if (ball) {
+    const tickets = ticketsOn(slip, ball.winningNumber)
+    return tickets > 0
+      ? { text: `Hit #${ball.winningNumber} · ${tickets} ticket${tickets === 1 ? '' : 's'}`, tone: 'text-gold' }
+      : { text: `No hit · ball ${ball.winningNumber}`, tone: 'text-mute' }
+  }
+  if (currentRound != null && slip.round < currentRound) return { text: 'No draw · refunded', tone: 'text-mute' }
+  return { text: 'Awaiting draw', tone: 'text-mute' }
+}
+
+/** Encrypted winnings vault: eye to decrypt, claim only when there is something in it. */
+function Vault() {
+  const wallet = useWalletPortfolio()
+  if (!wallet.hasCredits) return null
+
+  return (
+    <div className="rounded-xl border border-brass/20 bg-black/25 px-3 py-2.5 text-[11px]">
+      <div className="flex items-center justify-between">
+        <span className="font-display text-[10px] tracking-[0.28em] text-gold uppercase">Winnings vault</span>
+        {!wallet.revealed && (
+          <button
+            type="button"
+            aria-label="Decrypt vault"
+            title="Decrypt with one signature"
+            onClick={() => void wallet.reveal().catch(() => undefined)}
+            disabled={wallet.granting}
+            className="grid size-7 place-items-center rounded-full border border-brass/40 text-gold hover:border-gold/60 disabled:animate-pulse"
+          >
+            <Eye className="size-3.5" />
+          </button>
+        )}
+      </div>
+      <div className="mt-2 flex justify-between font-mono">
+        <span className="text-mute">Unclaimed</span>
+        <SealedValue value={wallet.pending} loading={wallet.pendingLoading || wallet.granting} />
+      </div>
+      <div className="mt-1 flex justify-between font-mono">
+        <span className="text-mute">Lifetime won</span>
+        <SealedValue value={wallet.winnings} loading={wallet.winningsLoading || wallet.granting} />
+      </div>
+      {wallet.claimable && (
+        <button
+          type="button"
+          onClick={() => void wallet.claimPlayer().catch(() => undefined)}
+          disabled={wallet.claiming}
+          className="mt-2.5 w-full rounded-full border border-gold/50 bg-gold/15 px-3 py-2 text-sm text-gold hover:bg-gold/25 disabled:opacity-60"
+        >
+          {wallet.claiming ? 'Claiming…' : `Claim ${formatUsdc(wallet.pending ?? 0, 2)} cUSDC`}
+        </button>
+      )}
+      {wallet.revealed && wallet.pending === 0 && (
+        <p className="mt-1.5 text-[10px] text-mute">Nothing to claim right now.</p>
+      )}
+      {wallet.txError && <p className="mt-1.5 text-[10px] text-ruby">{wallet.txError}</p>}
+    </div>
+  )
+}
+
+/** Your live slip, winnings vault, and every past slip — decrypted for this wallet only. */
+function SlipHistory({ fill }: { fill?: boolean }) {
+  const { isConnected } = useAccount()
+  const pool = usePoolState()
+  const slip = useMySlip(pool.roundId)
+  const past = useMySlips()
+
+  const balls = useMemo(() => new Map(pool.recentBalls.map((b) => [b.round, b])), [pool.recentBalls])
+  const history = past.slips.filter((s) => s.round !== pool.roundId)
 
   return (
     <div className={`plaque rounded-[22px] px-5 py-4 ${fill ? 'floor-plaque-fill' : ''}`}>
-      <p className="shrink-0 font-display text-[11px] tracking-[0.32em] text-gold uppercase">
-        Your slip history
-      </p>
+      <p className="shrink-0 font-display text-[11px] tracking-[0.32em] text-gold uppercase">Your slip</p>
       <div className={fill ? 'floor-plaque-body mt-2 space-y-3' : 'mt-2 space-y-3'}>
-        {pendingClaim > 0 && (
+        {!isConnected && <p className="text-sm text-mute">Connect a wallet to see your sealed slips.</p>}
+
+        {isConnected && !past.revealed && (slip.entered || history.length > 0) && (
           <button
             type="button"
-            onClick={claim}
-            disabled={claiming}
-            className="w-full rounded-full border border-gold/50 bg-gold/15 px-3 py-2 text-sm text-gold hover:bg-gold/25 disabled:opacity-60"
+            onClick={() => void past.reveal().catch(() => undefined)}
+            disabled={past.granting}
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-brass/40 bg-black/30 px-3 py-2 text-sm text-ink/90 hover:border-gold/50 disabled:opacity-60"
           >
-            {claiming
-              ? 'Claiming…'
-              : isHouse
-                ? `Claim house fees · ${pendingClaim.toFixed(4)} USDC`
-                : `Claim ${pendingClaim.toFixed(4)} USDC`}
+            <Eye className="size-4 text-gold" />
+            {past.granting ? 'Sign the decrypt permit…' : 'Decrypt my slips'}
           </button>
         )}
-        {isHouse && (
-          <p className="text-xs leading-relaxed text-mute">
-            Connected as house — pending is the 15% fee cut, not a ball win.
-          </p>
-        )}
-        {!isConnected && (
-          <p className="text-sm text-mute">Connect a wallet to see your past entries.</p>
-        )}
-        {isConnected && mine.length === 0 && (
-          <p className="text-sm text-mute">No entries yet in the keeper history window.</p>
-        )}
-        {mine.map((entry, i) => (
-          <div
-            key={`${entry.roundId}-${entry.multiplier}-${entry.numbers.join('-')}-${i}`}
-            className="rounded-xl border border-brass/20 bg-black/25 px-3 py-2.5"
-          >
+
+        {isConnected && <Vault />}
+
+        {isConnected && slip.entered && pool.roundId != null && (
+          <div className="rounded-xl border border-gold/30 bg-gold/5 px-3 py-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="font-mono text-[11px] text-ink/90">Round {entry.roundId}</p>
+              <p className="font-mono text-[11px] text-ink/90">Round {pool.roundId} · live</p>
               <p className="font-mono text-[10px] text-mute">
-                {entry.tickets} tix · {entry.multiplier}× · {formatUsdc(entry.cost, 2)} USDC
+                {slip.multiplier ? `${slip.multiplier}× · ` : ''}
+                <SealedValue value={slip.stake} loading={slip.revealed && slip.decrypting} />
               </p>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {entry.numbers.map((n) => (
-                <SeatChip key={n} n={n} />
-              ))}
+              {slip.tiles ? (
+                slip.tiles.map((n) => (
+                  <SeatChip key={n} n={n} hit={pool.winningNumber > 0 && n === pool.winningNumber} />
+                ))
+              ) : (
+                <SealedChips decrypting={slip.revealed} />
+              )}
             </div>
+            {slip.void && (
+              <p className="mt-1.5 text-[10px] text-ruby">
+                Void slip — your cUSDC balance was too low, so nothing moved and it can't win.
+              </p>
+            )}
+            {slip.hits != null && pool.winningNumber > 0 && pool.status !== 'scoring' && (
+              <p className="mt-1.5 font-mono text-[10px] text-gold">
+                {slip.hits > 0 ? `${slip.hits} winning ticket(s)` : 'No hit this round'}
+              </p>
+            )}
           </div>
-        ))}
+        )}
+
+        {isConnected && history.length === 0 && !slip.entered && (
+          <p className="text-sm text-mute">No slips yet — seal one to start your history.</p>
+        )}
+
+        {history.length > 0 && (
+          <p className="pt-1 font-display text-[10px] tracking-[0.28em] text-mute uppercase">Past rounds</p>
+        )}
+        {history.map((s) => {
+          const ball = balls.get(s.round)
+          const outcome = slipOutcome(s, ball, pool.roundId)
+          return (
+            <div key={s.round} className="rounded-xl border border-brass/20 bg-black/25 px-3 py-2.5">
+              <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                <span className="text-ink/90">
+                  Round {s.round}
+                  {ball && <span className="text-mute"> · ball {ball.winningNumber}</span>}
+                </span>
+                <a
+                  href={`${SEPOLIA.explorer}/tx/${s.txHash}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Round ${s.round} entry transaction`}
+                  className="text-mute hover:text-gold"
+                >
+                  <ExternalLink className="size-3" />
+                </a>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <SlipChips slip={s} ball={ball?.winningNumber} decrypting={past.decrypting} />
+                {s.multiplier != null && s.tiles && (
+                  <span className="ml-1 font-mono text-[10px] text-mute">{s.multiplier}×</span>
+                )}
+              </div>
+              {outcome && <p className={`mt-1.5 font-mono text-[10px] ${outcome.tone}`}>{outcome.text}</p>}
+            </div>
+          )
+        })}
       </div>
     </div>
   )
@@ -113,8 +252,7 @@ function FloorTicker() {
 function History({ fill }: { fill?: boolean }) {
   const { history } = useLottery()
   const pool = usePoolState()
-  const { address } = useAccount()
-  const you = address?.toLowerCase()
+  const mine = useMySlips()
 
   const balls: RecentBall[] =
     pool.recentBalls.length > 0
@@ -122,10 +260,9 @@ function History({ fill }: { fill?: boolean }) {
       : history.map((row) => ({
           round: row.round,
           winningNumber: row.winningNumber,
-          prize: row.prize,
+          winningTickets: row.winnerTickets,
+          players: 0,
           rollover: row.rollover,
-          winnerCount: row.winnerTickets,
-          winners: [],
         }))
 
   return (
@@ -138,13 +275,14 @@ function History({ fill }: { fill?: boolean }) {
           <p className="font-mono text-[11px] text-mute">No draws yet — waiting for settle.</p>
         )}
         {balls.map((row) => {
-          const youSeats =
-            row.winners?.find((w) => w.address === you)?.seats ??
-            (history.find((h) => h.round === row.round)?.youWon ? 1 : 0)
+          const slip = mine.byRound.get(row.round)
+          const tickets = slip ? ticketsOn(slip, row.winningNumber) : 0
           return (
             <div
               key={row.round}
-              className="rounded-xl border border-brass/20 bg-black/25 px-3 py-2.5"
+              className={`rounded-xl border px-3 py-2.5 ${
+                tickets > 0 ? 'border-gold/50 bg-gold/8' : 'border-brass/20 bg-black/25'
+              }`}
             >
               <div className="flex items-center gap-3">
                 <div className="flex size-12 shrink-0 flex-col items-center justify-center rounded-full border border-brass/30 bg-panel">
@@ -153,24 +291,37 @@ function History({ fill }: { fill?: boolean }) {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-[11px] text-ink/90">
-                    {row.rollover || (row.winnerCount ?? 0) === 0
-                      ? 'Rollover — no seats on this ball'
-                      : `${row.winnerCount} seat${(row.winnerCount ?? 0) === 1 ? '' : 's'} · ${formatUsdc(row.prize, 2)} USDC`}
+                    {row.rollover || row.winningTickets === 0
+                      ? 'Rollover — encrypted pot carries'
+                      : `${row.winningTickets} winning ticket${row.winningTickets === 1 ? '' : 's'}`}
                   </p>
-                  {youSeats > 0 && (
-                    <p className="mt-0.5 font-mono text-[10px] text-gold">You hit · {youSeats} seat(s)</p>
-                  )}
-                  {row.winners && row.winners.length > 0 && (
-                    <p className="mt-1 truncate font-mono text-[10px] text-mute">
-                      {row.winners
-                        .slice(0, 4)
-                        .map((w) => `${w.label}${w.seats > 1 ? `×${w.seats}` : ''}`)
-                        .join(' · ')}
-                      {row.winners.length > 4 ? ` · +${row.winners.length - 4}` : ''}
-                    </p>
-                  )}
+                  <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] text-mute">
+                    <Lock className="size-3" />
+                    {row.players > 0 ? `${row.players} players · ` : ''}winners & prize sealed
+                  </p>
                 </div>
               </div>
+              {slip && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-brass/15 pt-2">
+                  <span className="mr-1 font-mono text-[10px] text-mute">You</span>
+                  <SlipChips slip={slip} ball={row.winningNumber} decrypting={mine.decrypting} />
+                  <span
+                    className={`ml-auto font-mono text-[10px] ${
+                      !slip.tiles ? 'text-mute' : tickets > 0 ? 'text-gold' : slip.void ? 'text-ruby' : 'text-mute'
+                    }`}
+                  >
+                    {!slip.tiles
+                      ? mine.revealed
+                        ? 'decrypting…'
+                        : 'sealed'
+                      : slip.void
+                        ? 'void'
+                        : tickets > 0
+                          ? `you hit · ${tickets} ticket${tickets === 1 ? '' : 's'}`
+                          : 'no hit'}
+                  </span>
+                </div>
+              )}
             </div>
           )
         })}

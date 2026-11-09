@@ -1,15 +1,22 @@
-import { AMOY_USDC, CONTRACT_ADDRESS, POLYGON_AMOY, TICKET_PRICE_UNITS } from './config'
-import { ERC20_ABI, RANDALL_POOL_ABI } from './abi'
+import { CONTRACT_ADDRESS, CUSDC_ADDRESS, SEPOLIA, USDC_MOCK_ADDRESS } from './config'
+import { CUSDC_ABI, RANDALL_ABI, USDC_MOCK_ABI } from './abi'
 
-export { AMOY_USDC, CONTRACT_ADDRESS, POLYGON_AMOY }
+export { CONTRACT_ADDRESS, CUSDC_ADDRESS, SEPOLIA, USDC_MOCK_ADDRESS }
+
+export const ZERO_HANDLE = `0x${'0'.repeat(64)}` as const
 
 export function isChainConfigured() {
   return /^0x[a-fA-F0-9]{40}$/.test(CONTRACT_ADDRESS)
 }
 
-export function ticketCostUnits(picks: number, multiplier: number) {
-  return BigInt(picks) * BigInt(multiplier) * BigInt(TICKET_PRICE_UNITS)
+export function poolAddress(): `0x${string}` | undefined {
+  return isChainConfigured() ? (CONTRACT_ADDRESS as `0x${string}`) : undefined
 }
 
-export const poolAbi = RANDALL_POOL_ABI
-export const usdcAbi = ERC20_ABI
+export function isHandleSet(handle: string | undefined | null): handle is `0x${string}` {
+  return Boolean(handle && handle !== ZERO_HANDLE)
+}
+
+export const poolAbi = RANDALL_ABI
+export const cusdcAbi = CUSDC_ABI
+export const usdcMockAbi = USDC_MOCK_ABI

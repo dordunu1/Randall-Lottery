@@ -25,6 +25,8 @@ export type RoundResult = {
   winnerTickets: number
   youWon: number
   rollover: boolean
+  /** Live rounds: false while H is still being scored. */
+  settled?: boolean
 }
 
 export function occupancyMap(tickets: Ticket[]): number[] {

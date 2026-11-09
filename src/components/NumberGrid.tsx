@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
-import { useAccount } from 'wagmi'
 import { NUMBERS, MAX_PICKS } from '@/lib/config'
 import { cn } from '@/lib/utils'
 import { tableSound } from '@/lib/audio'
 import { useLottery } from '@/context/LotteryContext'
-import { useRoundBoard } from '@/hooks/useRoundBoard'
+import { useMySlip } from '@/hooks/useMySlip'
+import { usePoolState } from '@/hooks/usePoolState'
 import { useTablePhase, useTablePickable } from '@/hooks/useTableOpen'
 
 const CHIP = `${import.meta.env.BASE_URL}assets/chip_green.webp`
@@ -13,27 +13,17 @@ const CHIP_WIN = `${import.meta.env.BASE_URL}assets/chip_ivory.webp`
 
 function NumberGrid() {
   const { selected, occupancy, winningNumber, toggle } = useLottery()
-  const { address } = useAccount()
-  const { board } = useRoundBoard()
+  const pool = usePoolState()
+  const slip = useMySlip(pool.roundId)
   const tablePickable = useTablePickable()
   const phase = useTablePhase()
-  const locked = !tablePickable
+  const entered = slip.entered
+  const locked = !tablePickable || entered
 
-  const lockedIn = useMemo(() => {
-    const row = board.find((r) => r.owner === address?.toLowerCase())
-    return new Set(row?.numbers ?? [])
-  }, [address, board])
+  const lockedIn = useMemo(() => new Set(slip.tiles ?? []), [slip.tiles])
 
-  const heatFromBoard = useMemo(() => {
-    const counts = Array.from({ length: 31 }, () => 0)
-    for (const row of board) {
-      for (const n of row.numbers) counts[n] += 1
-    }
-    return counts
-  }, [board])
-
-  const picking = selected
-  const displayCount = lockedIn.size > 0 ? lockedIn.size : picking.length
+  const picking = entered ? [] : selected
+  const displayCount = entered ? (slip.tiles?.length ?? MAX_PICKS) : picking.length
 
   return (
     <div>
@@ -41,9 +31,11 @@ function NumberGrid() {
         <div>
           <p className="font-display text-[12px] tracking-[0.38em] text-gold uppercase">Layout</p>
           <p className="mt-1 text-sm text-ink/85">
-            {lockedIn.size > 0
-              ? 'Your seats are locked for this round.'
-              : 'Tap a seat. Same number can hold a crowd.'}
+            {entered
+              ? slip.tiles
+                ? 'Your sealed seats — only you can see them.'
+                : 'Slip sealed. Decrypt it to see your seats.'
+              : 'Tap a seat. Picks are encrypted before they leave your browser.'}
           </p>
         </div>
         <p className="font-reel text-xl text-gold/80">
@@ -53,7 +45,7 @@ function NumberGrid() {
       <div className="grid grid-cols-5 gap-x-2 gap-y-2.5 sm:gap-3">
         {NUMBERS.map((n) => {
           const isSelected = picking.includes(n) || lockedIn.has(n)
-          const heat = Math.max(occupancy[n] ?? 0, heatFromBoard[n] ?? 0)
+          const heat = pool.live ? 0 : (occupancy[n] ?? 0)
           const mine = lockedIn.has(n) || picking.includes(n)
           const isWin = winningNumber === n && phase === 'revealed'
           const face = isWin ? CHIP_WIN : isSelected ? CHIP_GOLD : CHIP
@@ -61,9 +53,9 @@ function NumberGrid() {
             <button
               key={n}
               type="button"
-              disabled={locked || lockedIn.size > 0}
+              disabled={locked}
               onClick={() => {
-                if (lockedIn.size > 0) return
+                if (entered) return
                 if (!picking.includes(n) && picking.length >= MAX_PICKS) {
                   toggle(n)
                   return
