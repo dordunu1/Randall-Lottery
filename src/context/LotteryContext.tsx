@@ -284,6 +284,8 @@ function reducer(state: State, action: Action): State {
         return {
           ...state,
           phase: 'revealed',
+          // Personal hit is unknown until the player decrypts — TableAudio / Confetti
+          // read usePersonalOutcome instead of this field on the live path.
           lastPayout: 0,
           history: [result, ...state.history.filter((h) => h.round !== action.chain!.round)].slice(
             0,

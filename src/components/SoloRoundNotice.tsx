@@ -17,7 +17,10 @@ function SoloRoundNotice() {
   if (pool.playerCount === 0) {
     return (
       <div className="mx-auto mt-4 max-w-lg rounded-[18px] border border-brass/25 bg-panel/80 px-4 py-3 text-center">
-        <p className="text-sm text-ink/90">Waiting for players — need at least two wallets to run a draw.</p>
+        <p className="text-sm text-ink/90">
+          Waiting for players — a round needs two wallets to draw. A solo slip is refunded; the
+          five-minute clock will not produce a ball.
+        </p>
       </div>
     )
   }

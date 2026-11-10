@@ -1,11 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { useLottery } from '@/context/LotteryContext'
+import { usePersonalOutcome } from '@/hooks/usePersonalOutcome'
 import { tableSound } from '@/lib/audio'
 
 export function TableAudio() {
-  const { phase, round, lastPayout } = useLottery()
+  const { phase, round, drawRound } = useLottery()
+  const { kind } = usePersonalOutcome()
   const lockRound = useRef<number | null>(null)
-  const revealRound = useRef<number | null>(null)
+  const landRound = useRef<number | null>(null)
+  const outcomeRound = useRef<number | null>(null)
 
   useEffect(() => {
     const unlock = () => tableSound.unlock()
@@ -32,11 +35,21 @@ export function TableAudio() {
 
   useEffect(() => {
     if (phase !== 'revealed') return
-    if (revealRound.current === round) return
-    revealRound.current = round
+    const id = drawRound ?? round
+    if (landRound.current === id) return
+    landRound.current = id
     tableSound.land()
-    if (lastPayout > 0) tableSound.win()
-  }, [phase, round, lastPayout])
+  }, [phase, round, drawRound])
+
+  useEffect(() => {
+    if (phase !== 'revealed') return
+    if (kind !== 'hit' && kind !== 'miss') return
+    const id = drawRound ?? round
+    if (outcomeRound.current === id) return
+    outcomeRound.current = id
+    if (kind === 'hit') tableSound.win()
+    else tableSound.miss()
+  }, [phase, kind, round, drawRound])
 
   return null
 }

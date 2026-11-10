@@ -5,9 +5,15 @@ import { usePlaceSlip } from '@/hooks/usePlaceSlip'
 import { useTablePickable } from '@/hooks/useTableOpen'
 import { Button } from '@/components/ui/button'
 
-function BuyBar({ onNeedWallet }: { onNeedWallet: () => void }) {
+function BuyBar({
+  onNeedWallet,
+  onNeedFaucet,
+}: {
+  onNeedWallet: () => void
+  onNeedFaucet: () => void
+}) {
   const { selected, multiplier, setMultiplier, cost } = useLottery()
-  const slip = usePlaceSlip(onNeedWallet)
+  const slip = usePlaceSlip(onNeedWallet, onNeedFaucet)
   const pickLocked = !useTablePickable() || slip.entered
   const tickets = selected.length * multiplier
 
@@ -26,8 +32,9 @@ function BuyBar({ onNeedWallet }: { onNeedWallet: () => void }) {
               }`}
       </p>
       <p className="stake-copy mt-2 w-full text-[10px] leading-relaxed text-mute/90">
-        Picks and multiplier are FHE-encrypted in your browser. Same winning number splits the pot by
-        ticket count — 5× earns five shares vs 1×. Nobody sees who won but the winner.
+        Picks and multiplier are FHE-encrypted in your browser. A round needs two players — a solo
+        slip is refunded, no draw. Same winning number splits the pot by ticket count — 5× earns five
+        shares vs 1×. Nobody sees who won but the winner.
         {slip.needsOperator && ' First slip also authorizes Randall as your cUSDC operator.'}
       </p>
       <div className="stake-mult mt-4 grid w-full grid-cols-4 gap-2">

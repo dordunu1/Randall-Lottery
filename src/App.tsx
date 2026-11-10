@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { Background } from '@/components/Background'
 import { BuyBar, MultiplierStrip } from '@/components/BuyBar'
 import { ChipPreview } from '@/components/ChipPreview'
-import { Confetti } from '@/components/Confetti'
 import { DrawCinematic } from '@/components/DrawCinematic'
 import { DrawStage } from '@/components/DrawStage'
+import { PersonalReveal } from '@/components/PersonalReveal'
 import { isPoolLive } from '@/hooks/usePoolState'
 import { FloorRail, FloorTabs, MobileFloorDrawer } from '@/components/FloorTabs'
 import { Header } from '@/components/Header'
@@ -12,10 +12,12 @@ import { NumberGrid } from '@/components/NumberGrid'
 import { NumberReel } from '@/components/NumberReel'
 import { PresetBar } from '@/components/PresetBar'
 import { Jackpot } from '@/components/PrizePool'
+import { FirstVisitPath } from '@/components/FirstVisitPath'
 import { SoloRoundNotice } from '@/components/SoloRoundNotice'
 import { FloorTicker } from '@/components/SidePanels'
 import { TableAudio } from '@/components/TableAudio'
 import { CasinoTable } from '@/components/CasinoTable'
+import { GetCusdcModal } from '@/components/GetCusdcModal'
 import { WalletModal } from '@/components/WalletModal'
 import { useLottery } from '@/context/LotteryContext'
 import { usePlaceSlip } from '@/hooks/usePlaceSlip'
@@ -26,8 +28,8 @@ import { Button } from '@/components/ui/button'
 
 function App() {
   const [walletOpen, setWalletOpen] = useState(false)
+  const [faucetOpen, setFaucetOpen] = useState(false)
   const [floorOpen, setFloorOpen] = useState(false)
-  const { phase: reelPhase } = useLottery()
 
   return (
     <div className="relative min-h-svh">
@@ -35,9 +37,10 @@ function App() {
       <TableAudio />
       <Header onOpenFloor={() => setFloorOpen(true)} />
       {isPoolLive() ? <DrawStage /> : <DrawCinematic />}
-      <Confetti active={reelPhase === 'revealed'} />
+      <PersonalReveal />
       <main className="safe-bottom w-full px-4 pt-6 pb-8 sm:px-6 sm:pt-10 lg:px-8 xl:px-12">
         <Jackpot />
+        <FirstVisitPath />
         <SoloRoundNotice />
         <div className="pit-wrap mt-8 lg:mt-10">
           <div className="pit-grid">
@@ -57,7 +60,10 @@ function App() {
                 <NumberGrid />
               </div>
               <div className="mt-5 hidden lg:block">
-                <BuyBar onNeedWallet={() => setWalletOpen(true)} />
+                <BuyBar
+                  onNeedWallet={() => setWalletOpen(true)}
+                  onNeedFaucet={() => setFaucetOpen(true)}
+                />
               </div>
             </CasinoTable>
           </div>
@@ -70,15 +76,25 @@ function App() {
       <FloorTicker />
       <p className="px-4 pt-3 pb-28 text-center font-mono text-[10px] text-mute lg:pb-4">{DISCLAIMER}</p>
       <MobileFloorDrawer open={floorOpen} onOpenChange={setFloorOpen} />
-      <MobileDock onNeedWallet={() => setWalletOpen(true)} />
+      <MobileDock
+        onNeedWallet={() => setWalletOpen(true)}
+        onNeedFaucet={() => setFaucetOpen(true)}
+      />
       <WalletModal open={walletOpen} onOpenChange={setWalletOpen} />
+      <GetCusdcModal open={faucetOpen} onOpenChange={setFaucetOpen} />
     </div>
   )
 }
 
-function MobileDock({ onNeedWallet }: { onNeedWallet: () => void }) {
+function MobileDock({
+  onNeedWallet,
+  onNeedFaucet,
+}: {
+  onNeedWallet: () => void
+  onNeedFaucet: () => void
+}) {
   const { selected, cost, multiplier } = useLottery()
-  const slip = usePlaceSlip(onNeedWallet)
+  const slip = usePlaceSlip(onNeedWallet, onNeedFaucet)
   const { claimable, pending, claimPlayer, claiming } = slip.wallet
   const tickets = selected.length * multiplier
   const showClaim = claimable && slip.locked

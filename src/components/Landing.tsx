@@ -13,6 +13,7 @@ import {
   Timer,
   Trophy,
   Users,
+  Wallet,
 } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Background } from '@/components/Background'
@@ -176,6 +177,31 @@ function Landing() {
               </Button>
             </div>
             <p className="mt-4 font-mono text-[11px] text-mute">{DISCLAIMER}</p>
+            <div className="mt-8 w-full max-w-2xl rounded-[22px] border border-brass/30 bg-black/35 px-5 py-4 text-left backdrop-blur-md">
+              <p className="font-display text-[11px] tracking-[0.28em] text-gold uppercase">Sit down in four steps</p>
+              <ol className="mt-3 grid gap-2 text-sm text-ink/90 sm:grid-cols-2">
+                <li className="flex gap-2">
+                  <Wallet className="mt-0.5 size-4 shrink-0 text-gold" strokeWidth={1.6} />
+                  Connect on Ethereum Sepolia
+                </li>
+                <li className="flex gap-2">
+                  <Coins className="mt-0.5 size-4 shrink-0 text-gold" strokeWidth={1.6} />
+                  Get cUSDC — mint, approve, wrap
+                </li>
+                <li className="flex gap-2">
+                  <KeyRound className="mt-0.5 size-4 shrink-0 text-gold" strokeWidth={1.6} />
+                  Decrypt your balance
+                </li>
+                <li className="flex gap-2">
+                  <Lock className="mt-0.5 size-4 shrink-0 text-gold" strokeWidth={1.6} />
+                  Seal slip
+                </li>
+              </ol>
+              <p className="mt-3 text-xs leading-relaxed text-mute">
+                A round needs two players. A solo slip is refunded — there is no draw if you wait out
+                the five-minute clock alone.
+              </p>
+            </div>
             <LiveStrip />
           </div>
         </section>
@@ -200,11 +226,16 @@ function Landing() {
 
         {/* How it works */}
         <Section id="how" eyebrow="How a round works" title="Seal a slip, watch the encrypted ball, decrypt your result.">
+          <p className="mb-6 max-w-3xl text-sm leading-relaxed text-mute">
+            First sit-down: connect on Sepolia, Get cUSDC (three wallet confirms: mint, approve, wrap),
+            decrypt your balance, then seal a slip. A round needs two players — a solo slip is refunded
+            and the table will not draw, so bring a second wallet before the five-minute clock runs out.
+          </p>
           <ol className="grid gap-4 md:grid-cols-4">
             {[
-              { Icon: Coins, t: 'Get cUSDC', d: 'Mint test USDC and wrap it 1:1 into confidential cUSDC (ERC-7984). Your balance becomes a ciphertext only you can read.' },
-              { Icon: Lock, t: 'Seal your slip', d: 'Pick up to five numbers and a 1×–5× multiplier at 1 cUSDC per ticket. They are encrypted in your browser before they leave it.' },
-              { Icon: Dices, t: 'Encrypted draw', d: 'When the clock hits zero, FHE.randEuint8 samples the ball. Zama KMS decrypts it publicly and the contract verifies the signatures.' },
+              { Icon: Coins, t: 'Get cUSDC', d: 'Mint test USDC, approve, and wrap 1:1 into confidential cUSDC (ERC-7984) — three wallet confirms. Your balance becomes a ciphertext only you can read.' },
+              { Icon: Lock, t: 'Seal your slip', d: 'Decrypt your balance, pick up to five numbers and a 1×–5× multiplier at 1 cUSDC per ticket. They are encrypted in your browser before they leave it.' },
+              { Icon: Dices, t: 'Encrypted draw', d: 'When two or more slips are in and the clock hits zero, FHE.randEuint8 samples the ball. Zama KMS decrypts it publicly and the contract verifies the signatures.' },
               { Icon: Trophy, t: 'Sealed winners', d: 'Slips are scored under FHE. 85% of the pot splits per winning ticket. One signature decrypts your own result — then claim.' },
             ].map((s, i) => (
               <li key={s.t} className="plaque relative rounded-[22px] px-5 py-5">
@@ -290,7 +321,8 @@ function Landing() {
           <div className="plaque rounded-[28px] px-6 py-12">
             <p className="gold-text font-reel text-5xl sm:text-6xl">Your numbers. Your secret.</p>
             <p className="mx-auto mt-4 max-w-xl text-sm text-mute">
-              Connect a wallet on Sepolia, grab free test cUSDC from the table, and seal your first slip.
+              Connect on Sepolia, Get cUSDC (mint, approve, wrap), decrypt your balance, and seal a
+              slip. Two players to draw — a solo slip refunds.
             </p>
             <Button variant="gold" className="mt-8 h-12 gap-2 px-8 text-base" onClick={enter}>
               Enter the table <ArrowRight className="size-4" />
