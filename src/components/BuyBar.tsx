@@ -5,9 +5,15 @@ import { usePlaceSlip } from '@/hooks/usePlaceSlip'
 import { useTablePickable } from '@/hooks/useTableOpen'
 import { Button } from '@/components/ui/button'
 
-function BuyBar({ onNeedWallet }: { onNeedWallet: () => void }) {
+function BuyBar({
+  onNeedWallet,
+  onNeedFaucet,
+}: {
+  onNeedWallet: () => void
+  onNeedFaucet: () => void
+}) {
   const { selected, multiplier, setMultiplier, cost } = useLottery()
-  const slip = usePlaceSlip(onNeedWallet)
+  const slip = usePlaceSlip(onNeedWallet, onNeedFaucet)
   const pickLocked = !useTablePickable() || slip.entered
   const tickets = selected.length * multiplier
 

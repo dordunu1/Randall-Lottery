@@ -15,7 +15,7 @@ import { useWalletPortfolio } from '@/hooks/useWalletPortfolio'
  * An underfunded slip doesn't revert on-chain (that would leak the balance) — it becomes a
  * void slip. So the UI insists on a decrypted cUSDC balance before sealing.
  */
-export function usePlaceSlip(onNeedWallet: () => void) {
+export function usePlaceSlip(onNeedWallet: () => void, onNeedFaucet: () => void) {
   const { selected, multiplier, cost, clear, showToast } = useLottery()
   const wallet = useWalletPortfolio()
   const pool = usePoolState()
@@ -54,8 +54,12 @@ export function usePlaceSlip(onNeedWallet: () => void) {
 
   const place = useCallback(async () => {
     tableSound.unlock()
-    if (action === 'wallet' || action === 'faucet') {
+    if (action === 'wallet') {
       onNeedWallet()
+      return
+    }
+    if (action === 'faucet') {
+      onNeedFaucet()
       return
     }
     if (action === 'reveal') {
@@ -74,7 +78,7 @@ export function usePlaceSlip(onNeedWallet: () => void) {
     } catch {
       /* surfaced via error toast */
     }
-  }, [action, enterRound, multiplier, onNeedWallet, selected, showToast, wallet])
+  }, [action, enterRound, multiplier, onNeedFaucet, onNeedWallet, selected, showToast, wallet])
 
   return {
     label,
