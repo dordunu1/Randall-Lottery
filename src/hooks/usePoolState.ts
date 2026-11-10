@@ -77,12 +77,14 @@ export function usePoolState(): PoolState {
   }, [keeperConfigured])
 
   const chainFallback = Boolean(pool) && !keeperConfigured
+  // With a keeper, the chain is only read if the keeper API is down.
+  const keeperDown = keeperConfigured && keeperSnap.data == null && keeperSnap.error != null
 
   const { data: roundIdRaw, isLoading: roundIdLoading } = useReadContract({
     address: pool,
     abi: poolAbi,
     functionName: 'currentRoundId',
-    query: { enabled: Boolean(pool), refetchInterval: POLL_MS },
+    query: { enabled: Boolean(pool) && (chainFallback || keeperDown), refetchInterval: POLL_MS },
   })
 
   const { data: roundRaw, isLoading: roundLoading } = useReadContract({

@@ -6,6 +6,7 @@ import { PLAY_PATH, usePathname } from './lib/route.ts'
 import { LotteryProvider } from './context/LotteryContext.tsx'
 import { TooltipProvider } from './components/ui/tooltip.tsx'
 import { WalletProviders, WalletSync } from './wallet/WalletProviders.tsx'
+import { WalletPortfolioProvider } from './hooks/useWalletPortfolio.ts'
 import './index.css'
 
 function Root() {
@@ -19,7 +20,9 @@ createRoot(document.getElementById('root')!).render(
       <TooltipProvider delayDuration={200}>
         <LotteryProvider>
           <WalletSync />
-          <Root />
+          <WalletPortfolioProvider>
+            <Root />
+          </WalletPortfolioProvider>
         </LotteryProvider>
       </TooltipProvider>
     </WalletProviders>

@@ -4,6 +4,7 @@ import { formatUnits, type Hex } from 'viem'
 import { isHandleSet, poolAbi, poolAddress } from '@/lib/chain'
 import { USDC_DECIMALS } from '@/lib/config'
 import { usePrivateView, type HandleRef } from '@/hooks/usePrivateView'
+import { usePoolState } from '@/hooks/usePoolState'
 
 export type MySlip = {
   entered: boolean
@@ -24,20 +25,48 @@ export function useMySlip(roundId: number | null) {
   const enabled = Boolean(pool && address && roundId != null)
   const args = enabled ? ([BigInt(roundId!), address!] as const) : undefined
 
-  const { data: entered, refetch: refetchEntered } = useReadContract({
+  const poolState = usePoolState()
+  const you = address?.toLowerCase()
+  const keeperEntered = Boolean(
+    you &&
+      roundId != null &&
+      ((roundId === poolState.roundId && poolState.players.includes(you)) ||
+        poolState.recentEntries.some((e) => e.roundId === roundId && e.player.toLowerCase() === you)),
+  )
+
+  // One chain read per round (refetched after our own enter tx); the keeper board covers the rest.
+  const { data: chainEntered, refetch: refetchEntered } = useReadContract({
     address: pool,
     abi: poolAbi,
     functionName: 'hasEntered',
     args,
-    query: { enabled, refetchInterval: 4000 },
+    query: { enabled: enabled && !keeperEntered, staleTime: Infinity },
   })
+  const entered = keeperEntered || chainEntered === true
+
+  // Handles only change at entry and when scoring sets `hits` — refetch once per change, not on a timer.
+  const scored =
+    roundId != null &&
+    poolState.roundId != null &&
+    (roundId < poolState.roundId ||
+      (roundId === poolState.roundId &&
+        (poolState.status === 'splitting' || poolState.status === 'crediting' || poolState.status === 'settled')))
 
   const { data: slip, refetch: refetchSlip } = useReadContract({
     address: pool,
     abi: poolAbi,
     functionName: 'slipOf',
     args,
-    query: { enabled: enabled && entered === true, refetchInterval: 6000 },
+    scopeKey: scored ? 'scored' : 'open',
+    query: {
+      enabled: enabled && entered,
+      staleTime: Infinity,
+      // Keep the open-round handles on screen while the post-scoring read lands — same round only.
+      placeholderData: (prev, prevQuery) => {
+        const prevArgs = (prevQuery?.queryKey[1] as { args?: readonly unknown[] } | undefined)?.args
+        return prevArgs && String(prevArgs[0]) === String(roundId) ? prev : undefined
+      },
+    },
   })
 
   const refs = useMemo<HandleRef[]>(() => {

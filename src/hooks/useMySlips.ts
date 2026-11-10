@@ -6,8 +6,14 @@ import { USDC_DECIMALS } from '@/lib/config'
 import { usePoolState } from '@/hooks/usePoolState'
 import { usePrivateView, type HandleRef } from '@/hooks/usePrivateView'
 
-/** Most recent slips decrypted at once (8 small handles each, chunked by the SDK). */
 const MAX_SLIPS = 12
+
+/** A past entry with its encrypted handles (5 tiles, multiplier, stake), not yet decrypted. */
+export type SealedSlip = {
+  round: number
+  txHash: string
+  handles: Hex[] | null
+}
 
 export type PastSlip = {
   round: number
@@ -20,8 +26,8 @@ export type PastSlip = {
 }
 
 /**
- * The connected wallet's slips across past rounds (from the keeper's public entry log),
- * decrypted with the same single permit as the live slip.
+ * The connected wallet's slips across past rounds (from the keeper's public entry log).
+ * Handles are read once in a single multicall; each slip is decrypted on its own (see usePastSlip).
  */
 export function useMySlips() {
   const { address } = useAccount()
@@ -52,53 +58,62 @@ export function useMySlips() {
 
   const { data } = useReadContracts({
     contracts,
-    query: { enabled: contracts.length > 0, staleTime: 60_000 },
+    query: { enabled: contracts.length > 0, staleTime: Infinity },
   })
 
-  const refs = useMemo<HandleRef[]>(() => {
-    if (!data) return []
-    return data.flatMap((row) => {
-      if (row.status !== 'success' || !row.result) return []
-      const [tiles, multiplier, stake] = row.result
-      return [...tiles, multiplier, stake].map((handle) => ({ handle: handle as Hex, contract: 'pool' as const }))
-    })
-  }, [data])
-  const view = usePrivateView(refs)
-
-  const slips = useMemo<PastSlip[]>(
+  const slips = useMemo<SealedSlip[]>(
     () =>
       entries.map((entry, i) => {
         const row = data?.[i]
-        const base = { round: entry.roundId, txHash: entry.txHash }
-        if (!row || row.status !== 'success' || !row.result) {
-          return { ...base, tiles: null, multiplier: null, stake: null, void: false }
-        }
-        const [tileHandles, multHandle, stakeHandle] = row.result
-        const tiles = tileHandles.map((h) => view.valueOf(h as Hex))
-        const mult = view.valueOf(multHandle as Hex)
-        const stake = view.valueOf(stakeHandle as Hex)
-        const known = tiles.every((t) => t != null) && mult != null && stake != null
-        return {
-          ...base,
-          tiles: known ? tiles.map(Number).filter((n) => n > 0) : null,
-          multiplier: mult != null ? Number(mult) : null,
-          stake: stake != null ? Number(formatUnits(stake, USDC_DECIMALS)) : null,
-          void: stake === 0n,
-        }
+        const handles =
+          row && row.status === 'success' && row.result
+            ? ([...row.result[0], row.result[1], row.result[2]] as Hex[])
+            : null
+        return { round: entry.roundId, txHash: entry.txHash, handles }
       }),
-    [data, entries, view],
+    [data, entries],
   )
 
   const byRound = useMemo(() => new Map(slips.map((s) => [s.round, s])), [slips])
+  const view = usePrivateView([])
+
+  return { slips, byRound, revealed: view.revealed, reveal: view.reveal, granting: view.granting }
+}
+
+/**
+ * Decrypts one past slip. Its own relayer request keeps a stable cache key, so new rounds
+ * entering the history never restart decryptions already in flight.
+ */
+export function usePastSlip(sealed: SealedSlip) {
+  const refs = useMemo<HandleRef[]>(
+    () => (sealed.handles ?? []).map((handle) => ({ handle, contract: 'pool' as const })),
+    [sealed.handles],
+  )
+  const view = usePrivateView(refs)
+
+  const slip = useMemo<PastSlip>(() => {
+    const base = { round: sealed.round, txHash: sealed.txHash }
+    if (!sealed.handles) return { ...base, tiles: null, multiplier: null, stake: null, void: false }
+    const values = sealed.handles.map((h) => view.valueOf(h))
+    const tiles = values.slice(0, 5)
+    const mult = values[5]
+    const stake = values[6]
+    const known = tiles.every((t) => t != null) && mult != null && stake != null
+    return {
+      ...base,
+      tiles: known ? tiles.map(Number).filter((n) => n > 0) : null,
+      multiplier: mult != null ? Number(mult) : null,
+      stake: stake != null ? Number(formatUnits(stake, USDC_DECIMALS)) : null,
+      void: stake === 0n,
+    }
+  }, [sealed, view])
 
   return {
-    slips,
-    byRound,
+    slip,
     revealed: view.revealed,
-    reveal: view.reveal,
-    granting: view.granting,
-    /** Permit granted and values still on their way back from the relayer. */
-    decrypting: view.revealed && refs.length > 0 && slips.some((s) => s.tiles == null),
+    decrypting: view.revealed && view.decrypting,
+    failed: view.revealed && view.error != null && slip.tiles == null,
+    retry: () => void view.refetch(),
   }
 }
 

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useAccount } from 'wagmi'
 import { ExternalLink, Eye, Lock } from 'lucide-react'
 import { formatUsdc } from '@/lib/utils'
@@ -8,7 +8,7 @@ import { useLottery } from '@/context/LotteryContext'
 import { usePoolState, type RecentBall } from '@/hooks/usePoolState'
 import { useWalletPortfolio } from '@/hooks/useWalletPortfolio'
 import { useMySlip } from '@/hooks/useMySlip'
-import { ticketsOn, useMySlips, type PastSlip } from '@/hooks/useMySlips'
+import { ticketsOn, useMySlips, usePastSlip, type PastSlip, type SealedSlip } from '@/hooks/useMySlips'
 import { SealedValue } from '@/components/SealedValue'
 
 function SeatChip({ n, hit }: { n: number; hit?: boolean }) {
@@ -184,37 +184,64 @@ function SlipHistory({ fill }: { fill?: boolean }) {
         {history.length > 0 && (
           <p className="pt-1 font-display text-[10px] tracking-[0.28em] text-mute uppercase">Past rounds</p>
         )}
-        {history.map((s) => {
-          const ball = balls.get(s.round)
-          const outcome = slipOutcome(s, ball, pool.roundId)
-          return (
-            <div key={s.round} className="rounded-xl border border-brass/20 bg-black/25 px-3 py-2.5">
-              <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                <span className="text-ink/90">
-                  Round {s.round}
-                  {ball && <span className="text-mute"> · ball {ball.winningNumber}</span>}
-                </span>
-                <a
-                  href={`${SEPOLIA.explorer}/tx/${s.txHash}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Round ${s.round} entry transaction`}
-                  className="text-mute hover:text-gold"
-                >
-                  <ExternalLink className="size-3" />
-                </a>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <SlipChips slip={s} ball={ball?.winningNumber} decrypting={past.decrypting} />
-                {s.multiplier != null && s.tiles && (
-                  <span className="ml-1 font-mono text-[10px] text-mute">{s.multiplier}×</span>
-                )}
-              </div>
-              {outcome && <p className={`mt-1.5 font-mono text-[10px] ${outcome.tone}`}>{outcome.text}</p>}
-            </div>
-          )
-        })}
+        {history.map((s) => (
+          <PastSlipRow key={s.round} sealed={s} ball={balls.get(s.round)} currentRound={pool.roundId} />
+        ))}
       </div>
+    </div>
+  )
+}
+
+function DecryptFailed({ retry }: { retry: () => void }) {
+  return (
+    <button type="button" onClick={retry} className="font-mono text-[10px] text-ruby hover:text-gold">
+      couldn&apos;t decrypt · retry
+    </button>
+  )
+}
+
+function PastSlipRow({
+  sealed,
+  ball,
+  currentRound,
+}: {
+  sealed: SealedSlip
+  ball: RecentBall | undefined
+  currentRound: number | null
+}) {
+  const { slip, decrypting, failed, retry } = usePastSlip(sealed)
+  const outcome = slipOutcome(slip, ball, currentRound)
+
+  return (
+    <div className="rounded-xl border border-brass/20 bg-black/25 px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+        <span className="text-ink/90">
+          Round {slip.round}
+          {ball && <span className="text-mute"> · ball {ball.winningNumber}</span>}
+        </span>
+        <a
+          href={`${SEPOLIA.explorer}/tx/${slip.txHash}`}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Round ${slip.round} entry transaction`}
+          className="text-mute hover:text-gold"
+        >
+          <ExternalLink className="size-3" />
+        </a>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <SlipChips slip={slip} ball={ball?.winningNumber} decrypting={decrypting} />
+        {slip.multiplier != null && slip.tiles && (
+          <span className="ml-1 font-mono text-[10px] text-mute">{slip.multiplier}×</span>
+        )}
+      </div>
+      {failed ? (
+        <p className="mt-1.5">
+          <DecryptFailed retry={retry} />
+        </p>
+      ) : (
+        outcome && <p className={`mt-1.5 font-mono text-[10px] ${outcome.tone}`}>{outcome.text}</p>
+      )}
     </div>
   )
 }
@@ -275,58 +302,78 @@ function History({ fill }: { fill?: boolean }) {
           <p className="font-mono text-[11px] text-mute">No draws yet — waiting for settle.</p>
         )}
         {balls.map((row) => {
-          const slip = mine.byRound.get(row.round)
-          const tickets = slip ? ticketsOn(slip, row.winningNumber) : 0
-          return (
-            <div
-              key={row.round}
-              className={`rounded-xl border px-3 py-2.5 ${
-                tickets > 0 ? 'border-gold/50 bg-gold/8' : 'border-brass/20 bg-black/25'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex size-12 shrink-0 flex-col items-center justify-center rounded-full border border-brass/30 bg-panel">
-                  <span className="font-reel text-xl leading-none text-gold">{row.winningNumber}</span>
-                  <span className="text-[8px] tracking-wide text-mute">r{row.round}</span>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="font-mono text-[11px] text-ink/90">
-                    {row.rollover || row.winningTickets === 0
-                      ? 'Rollover — encrypted pot carries'
-                      : `${row.winningTickets} winning ticket${row.winningTickets === 1 ? '' : 's'}`}
-                  </p>
-                  <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] text-mute">
-                    <Lock className="size-3" />
-                    {row.players > 0 ? `${row.players} players · ` : ''}winners & prize sealed
-                  </p>
-                </div>
-              </div>
-              {slip && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-brass/15 pt-2">
-                  <span className="mr-1 font-mono text-[10px] text-mute">You</span>
-                  <SlipChips slip={slip} ball={row.winningNumber} decrypting={mine.decrypting} />
-                  <span
-                    className={`ml-auto font-mono text-[10px] ${
-                      !slip.tiles ? 'text-mute' : tickets > 0 ? 'text-gold' : slip.void ? 'text-ruby' : 'text-mute'
-                    }`}
-                  >
-                    {!slip.tiles
-                      ? mine.revealed
-                        ? 'decrypting…'
-                        : 'sealed'
-                      : slip.void
-                        ? 'void'
-                        : tickets > 0
-                          ? `you hit · ${tickets} ticket${tickets === 1 ? '' : 's'}`
-                          : 'no hit'}
-                  </span>
-                </div>
-              )}
-            </div>
+          const sealed = mine.byRound.get(row.round)
+          return sealed ? (
+            <MyBallCard key={row.round} row={row} sealed={sealed} />
+          ) : (
+            <BallCard key={row.round} row={row} />
           )
         })}
       </div>
     </div>
+  )
+}
+
+function BallCard({ row, hit, children }: { row: RecentBall; hit?: boolean; children?: ReactNode }) {
+  return (
+    <div
+      className={`rounded-xl border px-3 py-2.5 ${hit ? 'border-gold/50 bg-gold/8' : 'border-brass/20 bg-black/25'}`}
+    >
+      <div className="flex items-center gap-3">
+        <div className="flex size-12 shrink-0 flex-col items-center justify-center rounded-full border border-brass/30 bg-panel">
+          <span className="font-reel text-xl leading-none text-gold">{row.winningNumber}</span>
+          <span className="text-[8px] tracking-wide text-mute">r{row.round}</span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-mono text-[11px] text-ink/90">
+            {row.rollover || row.winningTickets === 0
+              ? 'Rollover — encrypted pot carries'
+              : `${row.winningTickets} winning ticket${row.winningTickets === 1 ? '' : 's'}`}
+          </p>
+          <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] text-mute">
+            <Lock className="size-3" />
+            {row.players > 0 ? `${row.players} players · ` : ''}winners & prize sealed
+          </p>
+        </div>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** A ball you played: your picks under it, decrypted for you alone. */
+function MyBallCard({ row, sealed }: { row: RecentBall; sealed: SealedSlip }) {
+  const { slip, revealed, decrypting, failed, retry } = usePastSlip(sealed)
+  const tickets = ticketsOn(slip, row.winningNumber)
+
+  return (
+    <BallCard row={row} hit={tickets > 0}>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-brass/15 pt-2">
+        <span className="mr-1 font-mono text-[10px] text-mute">You</span>
+        <SlipChips slip={slip} ball={row.winningNumber} decrypting={decrypting} />
+        <span className="ml-auto">
+          {failed ? (
+            <DecryptFailed retry={retry} />
+          ) : (
+            <span
+              className={`font-mono text-[10px] ${
+                !slip.tiles ? 'text-mute' : tickets > 0 ? 'text-gold' : slip.void ? 'text-ruby' : 'text-mute'
+              }`}
+            >
+              {!slip.tiles
+                ? revealed
+                  ? 'decrypting…'
+                  : 'sealed'
+                : slip.void
+                  ? 'void'
+                  : tickets > 0
+                    ? `you hit · ${tickets} ticket${tickets === 1 ? '' : 's'}`
+                    : 'no hit'}
+            </span>
+          )}
+        </span>
+      </div>
+    </BallCard>
   )
 }
 

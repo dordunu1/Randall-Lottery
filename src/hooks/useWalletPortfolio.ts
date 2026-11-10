@@ -1,21 +1,33 @@
-import { useCallback, useMemo } from 'react'
+import { createContext, createElement, useCallback, useContext, useMemo, type ReactNode } from 'react'
 import { useAccount, useReadContract, useWriteContract } from 'wagmi'
 import { formatUnits, type Hex } from 'viem'
 import { CUSDC_ADDRESS, USDC_MOCK_ADDRESS, cusdcAbi, isHandleSet, poolAbi, poolAddress, usdcMockAbi } from '@/lib/chain'
 import { HOUSE_ADDRESS, USDC_DECIMALS } from '@/lib/config'
 import { usePrivateView, type HandleRef } from '@/hooks/usePrivateView'
 import { useTx } from '@/hooks/useTx'
+import { usePoolState } from '@/hooks/usePoolState'
 
-const READ_MS = 6000
+/** Own-tx flows call refetchAll; this only catches changes made elsewhere (e.g. another tab). */
+const READ_MS = 20_000
+
+/** Keep the last value while a round-scoped re-read lands, but never across wallets. */
+function sameAccount(address: string | undefined) {
+  return <T,>(prev: T | undefined, prevQuery?: { queryKey: readonly unknown[] }) => {
+    const prevArgs = (prevQuery?.queryKey[1] as { args?: readonly unknown[] } | undefined)?.args
+    return address && String(prevArgs?.[0]).toLowerCase() === address.toLowerCase() ? prev : undefined
+  }
+}
 
 function toAmount(value: bigint | null): number | null {
   return value == null ? null : Number(formatUnits(value, USDC_DECIMALS))
 }
 
-export function useWalletPortfolio() {
+function useWalletPortfolioSource() {
   const { address, isConnected } = useAccount()
   const pool = poolAddress()
   const enabled = Boolean(address && isConnected)
+  // Credits land when a round settles, i.e. when the next round opens — re-read then.
+  const roundScope = `round-${usePoolState().roundId ?? 'none'}`
 
   const isHouse = useMemo(() => {
     if (!address || !/^0x[a-fA-F0-9]{40}$/i.test(HOUSE_ADDRESS)) return false
@@ -51,7 +63,8 @@ export function useWalletPortfolio() {
     abi: poolAbi,
     functionName: 'pendingOf',
     args: address ? [address] : undefined,
-    query: { enabled: enabled && Boolean(pool), refetchInterval: READ_MS },
+    scopeKey: roundScope,
+    query: { enabled: enabled && Boolean(pool), refetchInterval: READ_MS, placeholderData: sameAccount(address) },
   })
 
   const { data: winningsHandle, refetch: refetchWinnings } = useReadContract({
@@ -59,7 +72,8 @@ export function useWalletPortfolio() {
     abi: poolAbi,
     functionName: 'winningsOf',
     args: address ? [address] : undefined,
-    query: { enabled: enabled && Boolean(pool), refetchInterval: READ_MS },
+    scopeKey: roundScope,
+    query: { enabled: enabled && Boolean(pool), refetchInterval: READ_MS, placeholderData: sameAccount(address) },
   })
 
   const { data: volumeHandle, refetch: refetchVolume } = useReadContract({
@@ -87,7 +101,7 @@ export function useWalletPortfolio() {
     address: pool,
     abi: poolAbi,
     functionName: 'paused',
-    query: { enabled: Boolean(pool), refetchInterval: 5000 },
+    query: { enabled: Boolean(pool), refetchInterval: 30_000 },
   })
 
   const refs = useMemo<HandleRef[]>(
@@ -211,4 +225,20 @@ export function useWalletPortfolio() {
     txError: tx.error,
     refetchAll,
   }
+}
+
+type WalletPortfolio = ReturnType<typeof useWalletPortfolioSource>
+
+const WalletPortfolioContext = createContext<WalletPortfolio | null>(null)
+
+/** Runs the wallet reads once for the whole table; every consumer shares the same polling. */
+export function WalletPortfolioProvider({ children }: { children: ReactNode }) {
+  const value = useWalletPortfolioSource()
+  return createElement(WalletPortfolioContext.Provider, { value }, children)
+}
+
+export function useWalletPortfolio(): WalletPortfolio {
+  const ctx = useContext(WalletPortfolioContext)
+  if (!ctx) throw new Error('useWalletPortfolio must be used inside WalletPortfolioProvider')
+  return ctx
 }
