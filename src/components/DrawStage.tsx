@@ -115,14 +115,17 @@ function YourResult({ round, stage }: { round: number | null; stage: Stage }) {
   }
   if (!slip.revealed || slip.hits == null) {
     return (
-      <button
-        type="button"
-        onClick={() => void slip.reveal()}
-        disabled={slip.granting}
-        className="w-full rounded-full border border-gold/50 bg-gold/15 px-4 py-2.5 text-sm text-gold hover:bg-gold/25 disabled:opacity-60"
-      >
-        {slip.granting ? 'Sign the decrypt permit…' : slip.revealed ? 'Decrypting your result…' : 'Decrypt my result'}
-      </button>
+      <div className="space-y-2">
+        <p className="text-xs text-gold/90">Decrypt to see if you hit — only your wallet can read this.</p>
+        <button
+          type="button"
+          onClick={() => void slip.reveal()}
+          disabled={slip.granting}
+          className="w-full rounded-full border border-gold/50 bg-gold/15 px-4 py-2.5 text-sm text-gold hover:bg-gold/25 disabled:opacity-60"
+        >
+          {slip.granting ? 'Sign the decrypt permit…' : slip.revealed ? 'Decrypting your result…' : 'Decrypt my result'}
+        </button>
+      </div>
     )
   }
   if (slip.void) {
@@ -134,7 +137,7 @@ function YourResult({ round, stage }: { round: number | null; stage: Stage }) {
       You hit {slip.hits} ticket{slip.hits === 1 ? '' : 's'} — {stage === 'result' ? 'claim from your wallet' : 'crediting now'}
     </p>
   ) : (
-    <p className="text-sm text-ink/80">No hit this time — your credit is an encrypted zero.</p>
+    <p className="text-sm text-ink/80">Encrypted zero — nobody else can tell.</p>
   )
 }
 

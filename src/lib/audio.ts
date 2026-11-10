@@ -2,6 +2,7 @@ const ASSETS = {
   casio: `${import.meta.env.BASE_URL}audio/ambient.wav`,
   spin: `${import.meta.env.BASE_URL}audio/spin.wav`,
   win: `${import.meta.env.BASE_URL}audio/win.wav`,
+  miss: `${import.meta.env.BASE_URL}audio/miss.wav`,
   land: `${import.meta.env.BASE_URL}audio/land.wav`,
   chip: `${import.meta.env.BASE_URL}audio/chip.wav`,
   lock: `${import.meta.env.BASE_URL}audio/lock.wav`,
@@ -22,6 +23,7 @@ class RandallAudio {
   private casio = make(ASSETS.casio, true, 0.48)
   private spinLoop = make(ASSETS.spin, true, 0.55)
   private winEl = make(ASSETS.win, false, 0.74)
+  private missEl = make(ASSETS.miss, false, 0.58)
   private landEl = make(ASSETS.land, false, 0.64)
   private chipEl = make(ASSETS.chip, false, 0.52)
   private lockEl = make(ASSETS.lock, false, 0.6)
@@ -134,6 +136,10 @@ class RandallAudio {
 
   win() {
     this.oneShot(this.winEl)
+  }
+
+  miss() {
+    this.oneShot(this.missEl)
   }
 
   playChip() {

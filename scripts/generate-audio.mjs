@@ -225,4 +225,16 @@ for (let i = 0; i < lock.length; i += 1) {
 }
 writeWav('lock.wav', lock)
 
+const miss = new Float64Array(Math.floor(RATE * 0.7))
+const missNotes = [F.G4, F.E4, F.C4]
+for (let n = 0; n < missNotes.length; n += 1) {
+  const start = Math.floor(n * 0.11 * RATE)
+  for (let i = 0; i < RATE * 0.48 && start + i < miss.length; i += 1) {
+    const t = i / RATE
+    const env = Math.exp(-t * 5.4)
+    miss[start + i] += tri(missNotes[n], t) * env * 0.2 + square(missNotes[n] / 2, t) * env * 0.07
+  }
+}
+writeWav('miss.wav', miss)
+
 console.log('wrote', fs.readdirSync(OUT).join(', '))

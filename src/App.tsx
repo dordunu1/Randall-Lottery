@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { Background } from '@/components/Background'
 import { BuyBar, MultiplierStrip } from '@/components/BuyBar'
 import { ChipPreview } from '@/components/ChipPreview'
-import { Confetti } from '@/components/Confetti'
 import { DrawCinematic } from '@/components/DrawCinematic'
 import { DrawStage } from '@/components/DrawStage'
+import { PersonalReveal } from '@/components/PersonalReveal'
 import { isPoolLive } from '@/hooks/usePoolState'
 import { FloorRail, FloorTabs, MobileFloorDrawer } from '@/components/FloorTabs'
 import { Header } from '@/components/Header'
@@ -29,7 +29,6 @@ function App() {
   const [walletOpen, setWalletOpen] = useState(false)
   const [faucetOpen, setFaucetOpen] = useState(false)
   const [floorOpen, setFloorOpen] = useState(false)
-  const { phase: reelPhase } = useLottery()
 
   return (
     <div className="relative min-h-svh">
@@ -37,7 +36,7 @@ function App() {
       <TableAudio />
       <Header onOpenFloor={() => setFloorOpen(true)} />
       {isPoolLive() ? <DrawStage /> : <DrawCinematic />}
-      <Confetti active={reelPhase === 'revealed'} />
+      <PersonalReveal />
       <main className="safe-bottom w-full px-4 pt-6 pb-8 sm:px-6 sm:pt-10 lg:px-8 xl:px-12">
         <Jackpot />
         <SoloRoundNotice />
