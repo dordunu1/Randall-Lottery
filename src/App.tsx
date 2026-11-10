@@ -12,6 +12,7 @@ import { NumberGrid } from '@/components/NumberGrid'
 import { NumberReel } from '@/components/NumberReel'
 import { PresetBar } from '@/components/PresetBar'
 import { Jackpot } from '@/components/PrizePool'
+import { FirstVisitPath } from '@/components/FirstVisitPath'
 import { SoloRoundNotice } from '@/components/SoloRoundNotice'
 import { FloorTicker } from '@/components/SidePanels'
 import { TableAudio } from '@/components/TableAudio'
@@ -39,6 +40,7 @@ function App() {
       <PersonalReveal />
       <main className="safe-bottom w-full px-4 pt-6 pb-8 sm:px-6 sm:pt-10 lg:px-8 xl:px-12">
         <Jackpot />
+        <FirstVisitPath />
         <SoloRoundNotice />
         <div className="pit-wrap mt-8 lg:mt-10">
           <div className="pit-grid">

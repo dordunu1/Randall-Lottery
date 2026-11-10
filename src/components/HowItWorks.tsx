@@ -19,7 +19,7 @@ const STEPS = [
   {
     k: '02',
     t: 'Clock runs the room',
-    d: 'Rounds run about five minutes (house-configurable). Who entered is public; what they entered is not. The pot is an encrypted sum, plus any encrypted rollover.',
+    d: 'Rounds run about five minutes (house-configurable). A draw needs two players; a solo slip is refunded (or you can exit early). Who entered is public; what they entered is not. The pot is an encrypted sum, plus any encrypted rollover.',
   },
   {
     k: '03',
@@ -63,7 +63,7 @@ function HowItWorks({
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[min(86vh,42rem)] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>How Randall works</DialogTitle>
           <DialogDescription>
@@ -71,6 +71,19 @@ function HowItWorks({
             Public spectacle when the number hits.
           </DialogDescription>
         </DialogHeader>
+        <div className="mt-4 rounded-2xl border border-gold/25 bg-gold/10 px-4 py-3">
+          <p className="font-display text-[11px] tracking-[0.24em] text-gold uppercase">First round</p>
+          <ol className="mt-2 space-y-1.5 text-sm text-ink/90">
+            <li>1. Connect a wallet on Ethereum Sepolia.</li>
+            <li>2. Get cUSDC — three wallet confirms: mint, approve, wrap.</li>
+            <li>3. Decrypt your balance (one permit).</li>
+            <li>4. Pick numbers and Seal slip.</li>
+          </ol>
+          <p className="mt-2 text-xs leading-relaxed text-mute">
+            A round needs two players. A solo slip is refunded and there is no draw — don&apos;t wait
+            out the five-minute clock alone.
+          </p>
+        </div>
         <ol className="mt-4 space-y-4">
           {STEPS.map((step) => (
             <li key={step.k} className="flex gap-3">
