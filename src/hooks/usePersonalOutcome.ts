@@ -34,7 +34,8 @@ export function usePersonalOutcome() {
   if (!slip.entered) return { kind: 'spectator' as const, slip }
   if (!scoringDone) return { kind: 'scoring' as const, slip }
   if (slip.void) return { kind: 'void' as const, slip }
-  if (!slip.revealed || slip.hits == null) return { kind: 'waiting-decrypt' as const, slip }
+  if (!slip.revealed) return { kind: 'waiting-decrypt' as const, slip }
+  if (slip.hits == null) return { kind: 'scoring' as const, slip }
   if (slip.hits > 0) return { kind: 'hit' as const, slip }
   return { kind: 'miss' as const, slip }
 }

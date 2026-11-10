@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useAccount, useReadContract } from 'wagmi'
 import { formatUnits, type Hex } from 'viem'
-import { poolAbi, poolAddress } from '@/lib/chain'
+import { isHandleSet, poolAbi, poolAddress } from '@/lib/chain'
 import { USDC_DECIMALS } from '@/lib/config'
 import { usePrivateView, type HandleRef } from '@/hooks/usePrivateView'
 
@@ -11,7 +11,7 @@ export type MySlip = {
   tiles: number[] | null
   multiplier: number | null
   stake: number | null
-  /** Encrypted hits once scored (tickets on the winning tile). */
+  /** Encrypted hits once scored (tickets on the winning tile); null before scoring or while sealed. */
   hits: number | null
   /** Slip moved no cUSDC (balance too low) — it can never win. */
   void: boolean
@@ -55,7 +55,8 @@ export function useMySlip(roundId: number | null) {
     const tiles = tileHandles.map((h) => view.valueOf(h as Hex))
     const mult = view.valueOf(multHandle as Hex)
     const stake = view.valueOf(stakeHandle as Hex)
-    const hits = view.valueOf(hitsHandle as Hex)
+    // Unset until scoreBatch reaches this slip — unknown, not a miss.
+    const hits = isHandleSet(hitsHandle as string) ? view.valueOf(hitsHandle as Hex) : null
     const known = tiles.every((t) => t != null) && mult != null && stake != null
     return {
       entered: true,
