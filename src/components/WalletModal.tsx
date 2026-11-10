@@ -25,8 +25,8 @@ function WalletModal({
         <DialogHeader>
           <DialogTitle>Enter the table</DialogTitle>
           <DialogDescription>
-            Connect on Polygon Amoy with MetaMask, Rabby, or WalletConnect via Reown AppKit. Stakes
-            are plain Circle test USDC.
+            Connect on Ethereum Sepolia with MetaMask, Rabby, or WalletConnect via Reown AppKit.
+            Stakes are encrypted cUSDC (ERC-7984) — nobody else can read your balance.
           </DialogDescription>
         </DialogHeader>
         <div className="mt-4 space-y-2">
