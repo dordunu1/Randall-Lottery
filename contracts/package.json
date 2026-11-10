@@ -1,7 +1,7 @@
 {
   "name": "randall-contracts",
   "private": true,
-  "description": "Randall — confidential cUSDC lottery on Sepolia (Zama FHEVM); legacy RandallPool on Amoy",
+  "description": "Randall — a sealed number game paid in confidential cUSDC on Sepolia (Zama FHEVM); legacy RandallPool on Amoy",
   "scripts": {
     "compile": "hardhat compile",
     "test": "hardhat test",

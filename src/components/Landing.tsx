@@ -19,7 +19,7 @@ import { Background } from '@/components/Background'
 import { RandallMark } from '@/components/RandallMark'
 import { Button } from '@/components/ui/button'
 import { usePoolClock, usePoolState } from '@/hooks/usePoolState'
-import { CONTRACT_ADDRESS, CUSDC_ADDRESS, SEPOLIA } from '@/lib/config'
+import { CONTRACT_ADDRESS, CUSDC_ADDRESS, DISCLAIMER, SEPOLIA } from '@/lib/config'
 import { navigate, PLAY_PATH } from '@/lib/route'
 import { pad2 } from '@/lib/utils'
 
@@ -135,7 +135,7 @@ function Landing() {
             </div>
             <div>
               <p className="font-display text-[15px] tracking-[0.42em] text-ink">RANDALL</p>
-              <p className="hidden text-[10px] tracking-[0.28em] text-mute uppercase sm:block">Encrypted number lottery</p>
+              <p className="hidden text-[10px] tracking-[0.28em] text-mute uppercase sm:block">A sealed number game</p>
             </div>
           </div>
           <nav className="hidden items-center gap-7 text-xs tracking-[0.18em] text-mute uppercase md:flex">
@@ -163,9 +163,9 @@ function Landing() {
               Nobody sees them.
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-relaxed text-ink/80 sm:text-lg">
-              Randall is a five-minute, 1-in-30 number lottery where your picks, your stake, the pot and the
-              winners are encrypted on-chain. Only the ball is public — drawn by fully homomorphic encryption and
-              verified on-chain.
+              Randall is a sealed number game. Every five minutes the table plays one 1-in-30 ball — your picks,
+              your stake, the pot and the winners stay encrypted on-chain. Only the ball is public, drawn by fully
+              homomorphic encryption and verified on-chain.
             </p>
             <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
               <Button variant="gold" className="h-12 gap-2 px-7 text-base" onClick={enter}>
@@ -175,12 +175,13 @@ function Landing() {
                 How it works
               </Button>
             </div>
+            <p className="mt-4 font-mono text-[11px] text-mute">{DISCLAIMER}</p>
             <LiveStrip />
           </div>
         </section>
 
         {/* Problem */}
-        <Section eyebrow="Why it needs FHE" title="On a public chain, a number lottery breaks the moment people can see the slips.">
+        <Section eyebrow="Why it needs FHE" title="On a public chain, this game breaks the moment people can see the slips.">
           <div className="grid gap-4 md:grid-cols-3">
             <Card Icon={Users} title="Copycats dilute you">
               Prizes split per winning ticket. If everyone can see a big 5× slip on #12, they pile onto #12 — and
@@ -300,7 +301,10 @@ function Landing() {
 
       <footer className="border-t border-brass/20 bg-void/80">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-6 font-mono text-[11px] text-mute sm:px-8">
-          <span>Randall · encrypted number lottery · Zama Developer Program S5</span>
+          <div className="space-y-1">
+            <p>Randall — a sealed number game · Sepolia testnet</p>
+            <p className="text-ink/70">{DISCLAIMER}</p>
+          </div>
           <div className="flex flex-wrap items-center gap-5">
             {CONTRACT_ADDRESS && (
               <a href={contractUrl} target="_blank" rel="noreferrer" className="hover:text-gold">Contract</a>

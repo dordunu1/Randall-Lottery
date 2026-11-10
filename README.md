@@ -2,9 +2,9 @@
 
 # Randall
 
-**The encrypted number lottery** — a timed 1-in-30 draw on the [Zama Protocol](https://docs.zama.org/protocol/latest).
+**Randall — a sealed number game.** Pick your numbers. Nobody sees them.
 
-Your picks, your stake, the pot and the winners are FHE ciphertexts on-chain.
+Every five minutes the table plays one ball from 1–30. Your picks, your stake, the pot and the winners are FHE ciphertexts on-chain.
 Only the ball is public — sampled with on-chain FHE randomness and verified with KMS signatures.
 
 [![Sepolia][sepolia-shield]][sepolia-url]
@@ -12,9 +12,11 @@ Only the ball is public — sampled with on-chain FHE randomness and verified wi
 [![ERC-7984][erc7984-shield]][erc7984-url]
 [![Tests][tests-shield]](#tests)
 
-[Contract](https://sepolia.etherscan.io/address/0x2237502935C319D5b73E6BdCF8dB025Aa0Da6eA4) · [Repo](https://github.com/dordunu1/Randall-Lottery) · Live app: _add the Netlify URL here_
+**[Play live → lottery.chriswilder.xyz](https://lottery.chriswilder.xyz/)** · [Contract](https://sepolia.etherscan.io/address/0x2237502935C319D5b73E6BdCF8dB025Aa0Da6eA4) · [Repo](https://github.com/dordunu1/Randall-Lottery)
 
 Built for the **Zama Developer Program — Mainnet Season 5** (onchain games).
+
+> **This project is not audited, endorsed or operated by Zama. Use at your own risk.**
 
 </div>
 
@@ -39,16 +41,25 @@ Built for the **Zama Developer Program — Mainnet Season 5** (onchain games).
 - [Repository layout](#repository-layout)
 - [Season 5 checklist](#season-5-checklist)
 - [Roadmap](#roadmap)
+- [Disclaimer](#disclaimer)
 
 ---
 
 ## About
 
-Randall is a five-minute number lottery. Players pick up to five numbers from 1–30, choose a multiplier, and seal the slip. When the clock hits zero the contract draws an encrypted ball, scores every slip **under encryption**, splits the pot between the winning tickets and credits everyone an encrypted amount. Each player decrypts only their own result with one EIP-712 signature.
+Randall is a sealed number game played at a casino table. Every five minutes a new round opens:
+
+- **The table** — 30 chips on the felt. Pick up to five, choose 1×, 2×, 3× or 5×, and the chips stack in front of you.
+- **Sealing** — your slip is encrypted in the browser and sealed on-chain. You see your own numbers; everyone else sees a lock.
+- **The board** — every seat at the table shows up as a sealed slip. You know who is playing, never what they played.
+- **The draw** — when the clock hits zero the wheel spins, the contract draws an encrypted ball, and a live tracker follows it from encrypted draw → public reveal → scoring → payout.
+- **The reveal** — one signature decrypts your slip. Your winning tile lights up, your share lands in your encrypted vault, and you claim it. Nobody else learns that you won.
+
+Under the hood the contract scores every slip **under encryption**, splits the pot between the winning tickets and credits everyone an encrypted amount — losers included, so the winners stay anonymous.
 
 **60-second loop (Sepolia)**
 
-Landing → **Enter the table** → connect on Sepolia → **Get cUSDC** (mint + wrap) → **Decrypt balance** → pick numbers + multiplier → **Seal slip** → watch the live draw → **Decrypt my result** → **Claim**.
+[lottery.chriswilder.xyz](https://lottery.chriswilder.xyz/) → **Enter the table** → connect on Sepolia → **Get cUSDC** (mint + wrap) → **Decrypt balance** → pick numbers + multiplier → **Seal slip** → watch the live draw → **Decrypt my slips** → open the vault → **Claim**.
 
 <p align="right">(<a href="#table-of-contents">back to top</a>)</p>
 
@@ -65,7 +76,7 @@ Randall is pari-mutuel: the prize is shared per winning ticket. On a public chai
 | **Winners get doxxed** | Payout transfers announce every winner and amount. | Every player receives an encrypted credit (losers get an encrypted zero). Claims look identical. |
 | **Rigged draws** | Off-chain RNG or a server seed must be trusted. | `FHE.randEuint8` on-chain, decrypted by Zama KMS and checked with `FHE.checkSignatures`. |
 
-If the state were public, the game would turn into "follow the whale" and stop being a lottery. Confidentiality *is* the game mechanic.
+If the state were public, the game would turn into "follow the whale" and stop being a game of your own picks. Confidentiality *is* the game mechanic.
 
 <p align="right">(<a href="#table-of-contents">back to top</a>)</p>
 
@@ -200,6 +211,8 @@ Example: three players stake 2, 5 and 10 cUSDC (pot 17). Ball = 12. Player A had
 - **Get cUSDC** modal: mint test USDC → approve → wrap, in one click flow.
 - **One signature** decrypts balance, slip and winnings (Zama user decryption, EIP-712).
 - **Sealed slip** shows your own picks once decrypted; everyone else sees lock icons.
+- **Slip history** decrypts your past slips with the same permit; **Last balls** shows your picks under each ball with the winning tile lit up.
+- **Encrypted vault** in the header: tap the eye to decrypt; **Claim** only appears when there is something in it.
 - **Live draw panel**: the moment the clock hits zero the wheel starts rolling and a step tracker follows the chain — round sealed → encrypted draw → public decryption → scoring (n/N) → splitting (H) → crediting (n/N) → your decrypted result.
 - **Analytics** shows only public facts; pot and fees render as sealed.
 - Graceful errors: wrong network, rejected signature, insufficient gas, paused contract, round full, already entered, nothing to claim.
@@ -213,6 +226,7 @@ Example: three players stake 2, 5 and 10 cUSDC (pot 17). Ball = 12. Player A had
 
 | Piece | Address |
 |---|---|
+| Live app | [lottery.chriswilder.xyz](https://lottery.chriswilder.xyz/) |
 | Randall | [`0x2237…6eA4`](https://sepolia.etherscan.io/address/0x2237502935C319D5b73E6BdCF8dB025Aa0Da6eA4) |
 | cUSDCMock (ERC-7984) | [`0x7c5B…3639`](https://sepolia.etherscan.io/address/0x7c5BF43B851c1dff1a4feE8dB225b87f2C223639) |
 | USDC Mock (faucet `mint`) | [`0x9b5C…DFfF`](https://sepolia.etherscan.io/address/0x9b5Cd13b8eFbB58Dc25A05CF411D8056058aDFfF) |
@@ -319,6 +333,8 @@ Draws are automated by [`keeper/`](./keeper/README.md): every 5 s it reads the r
 |---|---|
 | Functioning game on the Zama Protocol | `Randall.sol` + app, full round playable on Sepolia |
 | Deployed on Sepolia | [`0x2237…6eA4`](https://sepolia.etherscan.io/address/0x2237502935C319D5b73E6BdCF8dB025Aa0Da6eA4) |
+| Working demo | [lottery.chriswilder.xyz](https://lottery.chriswilder.xyz/) |
+| Disclaimer in app + README | Landing hero and footer, game footer, How it works dialog, [Disclaimer](#disclaimer) |
 | ERC-7984 confidential token | Zama cUSDCMock for stakes, refunds and claims |
 | Hidden moves / entries / results / balances | Tiles, multiplier, stake, hits, winnings, pot — [Confidentiality design](#confidentiality-design) |
 | Only the right players decrypt | Per-handle ACL + EIP-712 user decryption |
@@ -338,6 +354,16 @@ Draws are automated by [`keeper/`](./keeper/README.md): every 5 s it reads the r
 - Hide H with a fixed-point encrypted divisor once FHE division by ciphertext is affordable.
 - Multiple slips per wallet and larger rounds (batch size is already HCU-bounded and configurable).
 - Jackpot tiers (exact multi-number matches) using the same encrypted scoring loop.
+
+<p align="right">(<a href="#table-of-contents">back to top</a>)</p>
+
+---
+
+## Disclaimer
+
+**This project is not audited, endorsed or operated by Zama. Use at your own risk.**
+
+Randall runs on the Sepolia testnet with test tokens only. It is an independent submission to the Zama Developer Program.
 
 <p align="right">(<a href="#table-of-contents">back to top</a>)</p>
 

@@ -1,4 +1,6 @@
-# Randall — confidential lottery on Sepolia
+# Randall — a sealed number game (contracts)
+
+> **This project is not audited, endorsed or operated by Zama. Use at your own risk.**
 
 `contracts/Randall.sol` · Zama FHEVM (`@fhevm/solidity` 0.13, `ZamaEthereumConfig`) · paid in Zama's Sepolia **cUSDC** (ERC-7984, `0x7c5BF43B851c1dff1a4feE8dB225b87f2C223639`).
 

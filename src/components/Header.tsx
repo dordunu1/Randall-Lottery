@@ -115,7 +115,7 @@ function Header({ onOpenFloor }: { onOpenFloor?: () => void }) {
               <div className="min-w-0 hidden sm:block">
                 <p className="font-display text-[15px] tracking-[0.42em] text-ink">RANDALL</p>
                 <p className="hidden text-[10px] tracking-[0.28em] text-mute uppercase md:block">
-                  Encrypted number lottery
+                  A sealed number game
                 </p>
               </div>
             </button>

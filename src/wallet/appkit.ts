@@ -17,7 +17,7 @@ const metadataUrl =
 
 export const metadata = {
   name: 'Randall',
-  description: 'The encrypted number lottery. Sealed picks and winners, cUSDC on Sepolia.',
+  description: 'A sealed number game. Sealed picks and winners, cUSDC on Sepolia.',
   url: metadataUrl,
   icons: [`${metadataUrl}/favicon.svg`],
 }

@@ -51,3 +51,5 @@ export const APP_URL =
 export function isWalletConnectConfigured() {
   return /^[a-f0-9]{32}$/i.test(WALLETCONNECT_PROJECT_ID)
 }
+
+export const DISCLAIMER = 'This project is not audited, endorsed or operated by Zama. Use at your own risk.'

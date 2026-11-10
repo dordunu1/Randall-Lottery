@@ -8,6 +8,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { DISCLAIMER } from '@/lib/config'
 
 const STEPS = [
   {
@@ -66,7 +67,7 @@ function HowItWorks({
         <DialogHeader>
           <DialogTitle>How Randall works</DialogTitle>
           <DialogDescription>
-            A timed number raffle on Sepolia. Encrypted picks, stakes, pot and winners via Zama FHE.
+            A sealed number game on Sepolia. Encrypted picks, stakes, pot and winners via Zama FHE.
             Public spectacle when the number hits.
           </DialogDescription>
         </DialogHeader>
@@ -81,6 +82,7 @@ function HowItWorks({
             </li>
           ))}
         </ol>
+        <p className="mt-5 border-t border-brass/20 pt-3 font-mono text-[11px] text-mute">{DISCLAIMER}</p>
       </DialogContent>
     </Dialog>
   )

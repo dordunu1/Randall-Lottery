@@ -21,6 +21,7 @@ import { useLottery } from '@/context/LotteryContext'
 import { usePlaceSlip } from '@/hooks/usePlaceSlip'
 import { tableSound } from '@/lib/audio'
 import { formatUsdc } from '@/lib/utils'
+import { DISCLAIMER } from '@/lib/config'
 import { Button } from '@/components/ui/button'
 
 function App() {
@@ -67,6 +68,7 @@ function App() {
         </div>
       </main>
       <FloorTicker />
+      <p className="px-4 pt-3 pb-28 text-center font-mono text-[10px] text-mute lg:pb-4">{DISCLAIMER}</p>
       <MobileFloorDrawer open={floorOpen} onOpenChange={setFloorOpen} />
       <MobileDock onNeedWallet={() => setWalletOpen(true)} />
       <WalletModal open={walletOpen} onOpenChange={setWalletOpen} />
