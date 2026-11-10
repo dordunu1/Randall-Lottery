@@ -25,6 +25,7 @@ Built for the **Zama Developer Program — Mainnet Season 5** (onchain games).
 ## Table of contents
 
 - [About](#about)
+- [Screenshots](#screenshots)
 - [Why it can't exist on a transparent chain](#why-it-cant-exist-on-a-transparent-chain)
 - [Built with](#built-with)
 - [Game rules](#game-rules)
@@ -60,6 +61,24 @@ Under the hood the contract scores every slip **under encryption**, splits the p
 **60-second loop (Sepolia)**
 
 [lottery.chriswilder.xyz](https://lottery.chriswilder.xyz/) → **Enter the table** → connect on Sepolia → **Get cUSDC** (mint + wrap) → **Decrypt balance** → pick numbers + multiplier → **Seal slip** → watch the live draw → **Decrypt my slips** → open the vault → **Claim**.
+
+<p align="right">(<a href="#table-of-contents">back to top</a>)</p>
+
+---
+
+## Screenshots
+
+**Landing** — what the game is, why it needs FHE, and a live strip of the current round.
+
+![Randall landing page](./docs/screenshots/landing.jpg)
+
+**The table** — the wheel, the felt with your chips, and your decrypted slip history: past rounds with the winning tile lit up, plus the winnings vault with a claim once it holds something.
+
+![Randall game table with decrypted slip history and winnings vault](./docs/screenshots/table.jpg)
+
+**Analytics** — only what the chain makes public: balls drawn, winning-ticket counts, entrants and house-revealed volume. The pot and house fees stay sealed.
+
+![Randall analytics with sealed pot and fees](./docs/screenshots/analytics.png)
 
 <p align="right">(<a href="#table-of-contents">back to top</a>)</p>
 
